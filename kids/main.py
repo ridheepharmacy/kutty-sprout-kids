@@ -24,7 +24,7 @@ def metadata(topic,key,kind='daily',chapters=None):
         desc='Five original bilingual preschool episodes in one weekly review. Pause between activities and practise the words or drawing together.\n\n'+chapters
         tags=['Tamil English preschool compilation','Tamil learning for kids','bilingual kids activities','weekly preschool review','KuttySprout Kids','தமிழ் ஆங்கிலம்']
     marker=f'KuttySprout reference: {key}'
-    desc+='\n\nFor ages 3–6 with family support. Original procedural animation and music; AI-assisted script, narration and selected decorative illustrations.\n'+marker
+    desc+='\n\nFor ages 3–6 with family support. Original procedural animation; AI-assisted script, bilingual narration and selected decorative illustrations; no background music.\n'+marker
     return {'title':title,'description':desc,'tags':tags,'marker':marker}
 def build_daily(h,key,folder):
     kind=('rhyme','learning','craft')[len(h['episodes'])%3]
