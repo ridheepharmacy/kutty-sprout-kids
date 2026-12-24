@@ -1,0 +1,42 @@
+name: Import original project archive
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and extract original archive
+        shell: bash
+        run: |
+          echo '4b7af06a74d78952e352afc0bdb60c0d0196cebd5a77b498cfbda6f915c08060  Kids_Daily_Auto_YouTube.zip' | sha256sum -c -
+          python3 - <<'PY'
+          from pathlib import Path, PurePosixPath
+          from zipfile import ZipFile
+          prefix = 'Kids_Daily_Auto_YouTube/'
+          with ZipFile('Kids_Daily_Auto_YouTube.zip') as archive:
+              files = [entry for entry in archive.infolist() if not entry.is_dir()]
+              assert len(files) == 22
+              count = 0
+              for entry in files:
+                  assert entry.filename.startswith(prefix)
+                  rel = PurePosixPath(entry.filename[len(prefix):])
+                  assert not rel.is_absolute() and '..' not in rel.parts
+                  if rel.parts[:2] == ('.github', 'workflows'):
+                      continue
+                  out = Path(*rel.parts)
+                  out.parent.mkdir(parents=True, exist_ok=True)
+                  out.write_bytes(archive.read(entry))
+                  count += 1
+              assert count == 19
+              print(f'Extracted and verified {count} original non-workflow files.')
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- .env.example .gitignore README.md branding history.json kids requirements.txt tests tools
+          git diff --cached --stat
+          git diff --cached --quiet || git commit -m "Import 19 original project files from verified ZIP"
+          git push origin HEAD:main
