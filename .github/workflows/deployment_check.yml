@@ -38,6 +38,37 @@ jobs:
           from pathlib import Path
           from kids import providers, publish
           from kids.curriculum import catalog
+          import re, urllib.request, urllib.error, json
+          print('Groq key format recognized:', os.environ.get('GROQ_API_KEY', '').startswith('gsk_'))
+          print('Cloudflare account ID format recognized:', bool(re.fullmatch(r'[0-9a-fA-F]{32}', os.environ.get('CLOUDFLARE_ACCOUNT_ID',''))))
+          try:
+              q = urllib.request.Request('https://api.groq.com/openai/v1/models', headers={'Authorization':'Bearer '+os.environ['GROQ_API_KEY']})
+              with urllib.request.urlopen(q,timeout=30) as response:
+                  available = {item.get('id') for item in json.load(response).get('data',[])}
+              print('Groq model listing: HTTP 200; desired model available:', os.environ['GROQ_MODEL'] in available)
+          except urllib.error.HTTPError as e:
+              print('Groq model listing: HTTP', e.code)
+          except Exception as e:
+              print('Groq model listing:', type(e).__name__)
+          original_request = providers.request
+          def safe_diagnostic_request(url, body, key, header='Authorization', timeout=100):
+              service = 'Cloudflare' if 'api.cloudflare.com' in url else ('Groq' if 'api.groq.com' in url else 'Gemini')
+              try:
+                  result = original_request(url,body,key,header,timeout)
+                  print(service + ' inference: HTTP success; JSON response:', 'json' in result[1])
+                  return result
+              except Exception as e:
+                  match = re.fullmatch(r'Provider HTTP ([0-9]{3})',str(e))
+                  print(service + ' inference: ' + ('HTTP ' + match.group(1) if match else type(e).__name__))
+                  raise
+          providers.request = safe_diagnostic_request
+          original_gemini = providers.gemini
+          def safe_screening(prompt, image=None):
+              result = original_gemini(prompt, image)
+              if image is not None:
+                  print('Gemini visual screening approved:', result.get('approved') is True)
+              return result
+          providers.gemini = safe_screening
           failed = []
           def check(name, operation):
               try:
