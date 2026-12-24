@@ -61,7 +61,7 @@ async def build_audio(data,topic,folder,attempt):
         ds=max(12.2, start+1.1)
         ds=math.ceil(ds*24)/24
         if ds>18: raise ValueError('Scene too long')
-        signal=melody(ds,int(hashlib.sha256((topic['id']+str(i)).encode()).hexdigest()[:10],16))
+        signal=np.zeros(int(ds*RATE), dtype=np.float32)  # Narration only; no generated background music.
         for offset,a in voice:
             idx=int(offset*RATE); end=idx+len(a)
             if end>len(signal): raise ValueError('Narration overrun')
