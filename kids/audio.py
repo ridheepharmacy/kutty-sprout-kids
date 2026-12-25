@@ -1,75 +1,105 @@
-import asyncio, math, wave, hashlib
+"""Offline Piper speech; no synthesized music or fabricated word timestamps."""
+import asyncio, math, os, shutil, tempfile, urllib.request, wave, subprocess
+from functools import lru_cache
 from pathlib import Path
 import numpy as np
-from kids.common import run,duration
-VOICE={'en':['en-IN-NeerjaNeural','en-US-JennyNeural','en-GB-SoniaNeural'],'ta':['ta-IN-PallaviNeural','ta-IN-ValluvarNeural']}
+
 RATE=24000
-async def speech(text,lang,out,attempt):
-    import edge_tts
-    voice=VOICE[lang][attempt%len(VOICE[lang])]
-    boundaries=[]; media=0
-    async with asyncio.timeout(65):
-        with open(out,'wb') as f:
-            async for chunk in edge_tts.Communicate(text,voice,rate='-8%',pitch='+2Hz',boundary='WordBoundary').stream():
-                if chunk['type']=='audio':
-                    f.write(chunk['data']); media+=len(chunk['data'])
-                elif chunk['type']=='WordBoundary':
-                    boundaries.append({'start':chunk['offset']/1e7,'end':(chunk['offset']+chunk['duration'])/1e7,'word':chunk['text']})
-    if media<1200 or not boundaries: raise ValueError('Missing voice or word timing')
-    d=duration(out)
-    if not 1<d<18: raise ValueError('Narration duration out of bounds')
-    if boundaries[0]['start']<0 or boundaries[-1]['end']>d+0.4 or any(a['start']>b['start'] for a,b in zip(boundaries,boundaries[1:])): raise ValueError('Invalid word alignment')
-    import re,unicodedata
-    def chars(x): return ''.join(c.lower() for c in unicodedata.normalize('NFC',x) if c.isalnum() or unicodedata.category(c).startswith('M'))
-    expected=chars(text); actual=chars(''.join(x['word'] for x in boundaries))
-    from difflib import SequenceMatcher
-    if SequenceMatcher(None,expected,actual).ratio()<0.82: raise ValueError('Word boundary coverage too low')
-    return d,boundaries
+VOICES={
+    'en':('https://huggingface.co/rhasspy/piper-voices/resolve/217ddc79818708b078d0d14a8fae9608b9d77141/en/en_US/ljspeech/medium/','en_US-ljspeech-medium'),
+    'ta':('https://huggingface.co/tinisoft/piper-ta_IN-rasa_female-medium/resolve/89e15edafc8b31e66ddf25f2adbe3bd3f20a9496/','ta_IN-rasa_female-medium'),
+}
+@lru_cache(maxsize=2)
+def voice(lang):
+    from piper_tts import PiperVoice
+    base,name=VOICES[lang]
+    folder=Path(os.getenv('RUNNER_TEMP',tempfile.gettempdir()))/'kuttysprout-piper-pinned'
+    folder.mkdir(parents=True,exist_ok=True)
+    model=folder/(name+'.onnx')
+    for suffix,minimum,maximum in (('.onnx',10000000,100000000),('.onnx.json',1000,100000)):
+        target=folder/(name+suffix)
+        if target.exists() and minimum<=target.stat().st_size<=maximum: continue
+        partial=target.with_suffix(target.suffix+'.part')
+        try:
+            req=urllib.request.Request(base+name+suffix,headers={'User-Agent':'KuttySprout-Piper/1.0'})
+            with urllib.request.urlopen(req,timeout=120) as response, partial.open('wb') as handle:
+                while True:
+                    block=response.read(1024*1024)
+                    if not block: break
+                    handle.write(block)
+                    if handle.tell()>maximum: raise ValueError('Voice download exceeds expected size')
+            if partial.stat().st_size<minimum: raise ValueError('Incomplete pinned voice download')
+            partial.replace(target)
+        finally:
+            partial.unlink(missing_ok=True)
+    return PiperVoice.load(str(model),use_cuda=False)
+
 def read_audio(p):
-    import subprocess
-    raw=subprocess.check_output(['ffmpeg','-v','error','-i',str(p),'-f','f32le','-ac','1','-ar',str(RATE),'-'])
+    raw=subprocess.check_output(['ffmpeg','-v','error','-i',str(p),'-f','f32le','-ac','1','-ar',str(RATE),'-'],timeout=90)
     a=np.frombuffer(raw,dtype='<f4').copy()
-    if not len(a) or float(np.sqrt(np.mean(a*a)))<0.006: raise ValueError('Silent narration')
+    if not len(a) or not np.all(np.isfinite(a)) or float(np.sqrt(np.mean(a*a)))<.006: raise ValueError('Silent or invalid narration')
     return a
+
 def wav(path,a):
     with wave.open(str(path),'wb') as f:
         f.setnchannels(1); f.setsampwidth(2); f.setframerate(RATE)
         f.writeframes((np.clip(a,-1,1)*32767).astype('<i2').tobytes())
-def melody(seconds,seed):
-    """Original procedural synthesis, no MIDI/sample libraries and no third-party recordings."""
-    import random
-    rng=random.Random(seed); beats=.52+rng.random()*.07; n=int(seconds*RATE)
-    out=np.zeros(n,np.float32); scale=[60,62,64,67,69]; pattern=[rng.choice(scale) for _ in range(8)]
-    for i,st in enumerate(np.arange(0,seconds,beats)):
-        note=pattern[i%8] + (12 if i%8==7 else 0); length=min(int(beats*.85*RATE),n-int(st*RATE))
-        if length<=0: continue
-        t=np.arange(length)/RATE; freq=440*2**((note-69)/12)
-        env=np.minimum(t/.02,1)*np.exp(-t*5)*np.minimum((length/RATE-t)/.06,1)
-        tone=(np.sin(2*np.pi*freq*t)+.20*np.sin(4*np.pi*freq*t))*env
-        out[int(st*RATE):int(st*RATE)+length]+=tone*.045
-    return out
+
+def trim(a):
+    active=np.flatnonzero(np.abs(a)>.004)
+    if not len(active): raise ValueError('Silent utterance')
+    pad=int(.07*RATE)
+    return a[max(0,active[0]-pad):min(len(a),active[-1]+pad+1)]
+
+async def speech(text,lang,out,attempt):
+    from piper_tts import SynthesisConfig
+    if lang not in VOICES or not text.strip(): raise ValueError('Invalid narration input')
+    config=SynthesisConfig(length_scale=(1.14,1.04,1.23)[attempt%3],sentence_silence=.12)
+    with wave.open(str(out),'wb') as handle:
+        voice(lang).synthesize_wav(text,handle,syn_config=config)
+    a=trim(read_audio(out)); d=len(a)/RATE
+    if not 1<d<18: raise ValueError('Narration duration out of bounds')
+    wav(out,a)
+    # The model does not emit word timestamps. Use actual full-utterance duration.
+    return d,[{'start':0.0,'end':d,'word':''}]
+
+def retime(a,tempo):
+    if abs(tempo-1)<.001:return a
+    raw=subprocess.run(['ffmpeg','-v','error','-f','f32le','-ar',str(RATE),'-ac','1','-i','-','-af',f'atempo={tempo:.6f}','-f','f32le','-ar',str(RATE),'-ac','1','-'],input=a.astype('<f4').tobytes(),stdout=subprocess.PIPE,stderr=subprocess.PIPE,check=True,timeout=90).stdout
+    return trim(np.frombuffer(raw,dtype='<f4').copy())
+
 async def build_audio(data,topic,folder,attempt):
-    folder=Path(folder); scenes=[]; pieces=[]; timeline=0
+    folder=Path(folder); scenes=[]; timeline=0
     for i,s in enumerate(data['scenes']):
-        voice=[]; start=.45; cues=[]
-        for language in ('en','ta'):
-            p=folder/f'{i:02d}_{language}.mp3'
-            d,b=await speech(s[language],language,p,attempt)
-            a=read_audio(p); actual=len(a)/RATE
-            voice.append((start,a)); cues.extend(dict(lang=language,word=x['word'],start=start+x['start'],end=start+x['end'],line=s[language]) for x in b)
-            start+=actual+.9
-        ds=max(12.2, start+1.1)
-        ds=math.ceil(ds*24)/24
-        if ds>18: raise ValueError('Scene too long')
-        signal=np.zeros(int(ds*RATE), dtype=np.float32)  # Narration only; no generated background music.
-        for offset,a in voice:
-            idx=int(offset*RATE); end=idx+len(a)
-            if end>len(signal): raise ValueError('Narration overrun')
-            rms=np.sqrt(np.mean(a*a)); a=a*min(3,.13/max(float(rms),.001))
-            signal[idx:end]+=a
+        voices=[]
+        for lang in ('en','ta'):
+            p=folder/f'{i:02d}_{lang}.wav'
+            await speech(s[lang],lang,p,attempt)
+            a=read_audio(p)
+            voices.append((lang,a))
+        total=sum(len(a)/RATE for _,a in voices)
+        target=min(15.4,max(8.9,total)); tempo=total/target
+        if not .68<=tempo<=1.40: raise ValueError('Narration pacing outside safe bounds')
+        if abs(tempo-1)>.001: voices=[(lang,retime(a,tempo)) for lang,a in voices]
+        total=sum(len(a)/RATE for _,a in voices)
+        ds=math.ceil(max(12.2,total+2.0)*24)/24
+        if ds>18 or ds-total>3.8: raise ValueError('Scene duration or narration pauses out of bounds')
+        gap=ds-total
+        # Distribute measured pauses across languages and neighboring scenes. No
+        # background tone masks silence; preserve original silence QA.
+        start=.23*gap; cues=[]
+        signal=np.zeros(int(ds*RATE),dtype=np.float32)
+        for lang,a in voices:
+            idx=int(start*RATE); end=idx+len(a)
+            if end>len(signal):raise ValueError('Narration overrun')
+            rms=float(np.sqrt(np.mean(a*a)))
+            if rms<.006:raise ValueError('Silent narration')
+            signal[idx:end]+=a*min(3,.13/max(rms,.001))
+            cues.append(dict(lang=lang,word='',start=idx/RATE,end=end/RATE,line=s[lang]))
+            start=end/RATE+.54*gap
         peak=max(float(np.max(np.abs(signal))),.01); signal*=min(1,.90/peak)
         p=folder/f'{i:02d}.wav'; wav(p,signal)
         scenes.append({'index':i,'role':s['role'],'duration':ds,'start':timeline,'cues':cues,'en':s['en'],'ta':s['ta'],'audio':str(p)})
-        timeline+=ds; pieces.append(signal)
-    if not 120<=timeline<=180: raise ValueError('Daily duration outside 2–3 minutes')
+        timeline+=ds
+    if not 120<=timeline<=180:raise ValueError('Daily duration outside 2–3 minutes')
     return scenes

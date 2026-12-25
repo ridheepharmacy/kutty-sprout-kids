@@ -100,7 +100,7 @@ def split_lines(text,maxw=1030,size=31):
     if len(out)>2 or any(ft.getlength(x)>maxw for x in out):raise ValueError('Caption too wide')
     return out
 def caption_tile(cue):
-    # Real word-boundary timestamps select active line. Highlight the active token;
+    # Measured utterance timestamps select the active line; no fabricated word timing.
     # draw Tamil as full shaped words, not per-codepoint glyphs.
     text,word=cue['line'],cue['word']; im=Image.new('RGBA',(1160,116),(0,0,0,0)); d=ImageDraw.Draw(im)
     rect(d,(0,0,1159,115),'#263B5B',25)

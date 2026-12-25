@@ -1,3 +1,11 @@
+# Deployment update: licensed offline narration
+
+The deployed pipeline uses Piper neural TTS on the free GitHub Actions runner, not Microsoft Edge Read Aloud. No speech API key, paid service, or EDGE_TTS_ALLOWED flag is required. Old Edge TTS and word-boundary instructions below describe the preserved original archive and are superseded for this deployment. The subtitle cues represent measured full utterances; no word-level timing is invented. Audio contains narration only; original media, caption and editorial QA checks remain required. Groq may return HTTP 403; the original Gemini review fallback is retained.
+
+Tamil voice: tinisoft Piper Rasa Female medium, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); trained on AI4Bharat Rasa (Praveen Srinivasa Varadhan, Ashwin Sankar, Giri Raju and Mitesh M. Khapra, INTERSPEECH 2024; https://huggingface.co/datasets/ai4bharat/Rasa). Voice model: https://huggingface.co/tinisoft/piper-ta_IN-rasa_female-medium. English voice: Piper LJSpeech medium (Rhasspy, MIT model repository; public-domain LJSpeech corpus). Both are synthetic speech; audio timing and levels are adapted for this video.
+
+---
+
 # KuttySprout Kids — $0-first autonomous bilingual YouTube channel
 **Release:** 1.0 • Documentation verified 21 Dec 2026 • Python 3.11 • GitHub Actions
 

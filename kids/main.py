@@ -25,6 +25,7 @@ def metadata(topic,key,kind='daily',chapters=None):
         tags=['Tamil English preschool compilation','Tamil learning for kids','bilingual kids activities','weekly preschool review','KuttySprout Kids','தமிழ் ஆங்கிலம்']
     marker=f'KuttySprout reference: {key}'
     desc+='\n\nFor ages 3–6 with family support. Original procedural animation; AI-assisted script, bilingual narration and selected decorative illustrations; no background music.\n'+marker
+    desc+='\n\nNarration credits: '+ 'Tamil voice: tinisoft Piper Rasa Female medium, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); trained on AI4Bharat Rasa (Praveen Srinivasa Varadhan, Ashwin Sankar, Giri Raju and Mitesh M. Khapra, INTERSPEECH 2024; https://huggingface.co/datasets/ai4bharat/Rasa). Voice model: https://huggingface.co/tinisoft/piper-ta_IN-rasa_female-medium. English voice: Piper LJSpeech medium (Rhasspy, MIT model repository; public-domain LJSpeech corpus). Both are synthetic speech; audio timing and levels are adapted for this video.'
     return {'title':title,'description':desc,'tags':tags,'marker':marker}
 def build_daily(h,key,folder):
     kind=('rhyme','learning','craft')[len(h['episodes'])%3]
@@ -37,7 +38,11 @@ def build_daily(h,key,folder):
             folder.mkdir(parents=True)
             provider=('gemini','groq','gemini')[attempt]
             print(f'Production attempt {attempt+1}: {provider}, {kind}')
-            data=script(topic,provider)
+            try: data=script(topic,provider)
+            except RuntimeError as e:
+                if provider!='groq' or str(e)!='Provider HTTP 403': raise
+                print('Groq access denied; using existing Gemini editorial fallback.')
+                provider='gemini';data=script(topic,provider)
             art=folder/'illustration.jpg'
             got=illustration(topic,art)
             scenes=asyncio.run(build_audio(data,topic,folder,attempt))
@@ -145,21 +150,25 @@ def main():
     load_dotenv(ROOT/'.env')
     p=argparse.ArgumentParser();p.add_argument('mode',choices=['daily','weekly','preflight']);args=p.parse_args()
     require('GEMINI_API_KEY','GROQ_API_KEY','CLOUDFLARE_ACCOUNT_ID','CLOUDFLARE_API_TOKEN','GH_TOKEN','GITHUB_REPOSITORY')
-    if os.getenv('EDGE_TTS_ALLOWED','no').lower()!='yes':raise ValueError('Set EDGE_TTS_ALLOWED=yes after checking intended voice-service rights')
     if os.getenv('PUBLISH_MODE','public') not in ('public','staged'):raise ValueError('Invalid publication mode')
     if args.mode=='preflight':
         yt,_=publish.youtube();print('OAuth and channel verified; no upload performed.')
         # Only checks provider reachability through harmless JSON calls, plus real multilingual TTS.
         from kids.providers import gemini,groq
-        for f in (gemini,groq):
-            assert f('Return only JSON {"ok":true}').get('ok') is True
-        print('Text endpoints responded.')
+        assert gemini('Return only JSON {"ok":true}').get('ok') is True
+        print('Gemini text endpoint verified.')
+        try:
+            assert groq('Return only JSON {"ok":true}').get('ok') is True
+            print('Groq text endpoint verified.')
+        except RuntimeError as e:
+            if str(e)!='Provider HTTP 403':raise
+            print('Groq unavailable (HTTP 403); Gemini fallback remains active.')
         import tempfile
         with tempfile.TemporaryDirectory() as t:
             from kids.audio import speech
             for lang,s in [('en','A bright blue circle is round.'),('ta','இது ஒரு அழகான நீல வட்டம்.')]:
-                asyncio.run(speech(s,lang,Path(t)/f'{lang}.mp3',0))
-        print('Speech and word-boundary streams verified.')
+                asyncio.run(speech(s,lang,Path(t)/f'{lang}.wav',0))
+        print('Offline neural Tamil and English speech and measured utterance timings verified.')
         from kids.curriculum import catalog
         from kids.providers import illustration
         import tempfile
