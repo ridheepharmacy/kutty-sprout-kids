@@ -61,7 +61,7 @@ def illustration(topic,dest):
     prompt='A polished flat 2D pastel preschool picture-book decorative background, abstract soft cream sky, rounded blue and peach hills, simple abstract dots and curves, empty central space. No people, no animals, no faces, no letters, no text, no logos, no objects, no references to famous art, no photos, no violence. Purely nonrepresentational cheerful abstract pattern.'
     try:
         seed=int(hashlib.sha256(topic['id'].encode()).hexdigest()[:7],16)
-        raw,ctype=request('https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/ai/run/@cf/black-forest-labs/flux-1-schnell',{'prompt':prompt,'seed':seed,'steps':4},'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'])
+        raw,ctype=request('https://api.cloudflare.com/client/v4/accounts/'+os.environ['CLOUDFLARE_ACCOUNT_ID']+'/ai/run/@cf/black-forest-labs/flux-1-schnell',{'prompt':prompt,'steps':4},'Bearer '+os.environ['CLOUDFLARE_API_TOKEN'])
         if 'json' in ctype: raw=base64.b64decode(json.loads(raw)['result']['image'])
         import io
         im=Image.open(io.BytesIO(raw)); im.load(); im=ImageOps.fit(im.convert('RGB'),(1280,720))
