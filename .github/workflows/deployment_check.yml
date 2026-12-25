@@ -41,6 +41,30 @@ jobs:
           import re, urllib.request, urllib.error, json
           print('Groq key format recognized:', os.environ.get('GROQ_API_KEY', '').startswith('gsk_'))
           print('Cloudflare account ID format recognized:', bool(re.fullmatch(r'[0-9a-fA-F]{32}', os.environ.get('CLOUDFLARE_ACCOUNT_ID',''))))
+          def safe_error_category(error):
+              raw = error.read(8192)
+              info = raw.decode('utf-8', errors='replace').lower()
+              markers = {
+                  'access denied': ('access denied','forbidden','permission denied'),
+                  'model access': ('model_permission','model access','model not allowed','restricted model'),
+                  'account restriction': ('organization_restricted','organization','account restricted','suspended','disabled'),
+                  'country/region': ('country','region','territory','location','geo-block'),
+                  'credential': ('api key','api_key','token','unauthorized','authentication','invalid credentials'),
+                  'network/WAF': ('cloudflare','web application firewall','blocked ip','error 1020','error 1010','proxy'),
+                  'terms': ('terms','acceptance','agreement'),
+                  'quota': ('quota','rate limit','rate_limit','billing','payment','plan'),
+                  'invalid request': ('invalid request','validation','schema','invalid input','bad request','missing required','additional properties','not permitted'),
+                  'seed field': ('seed',),
+                  'model': ('model','flux'),
+              }
+              matched = [label for label, words in markers.items() if any(word in info for word in words)]
+              print('Response categories:', ', '.join(matched) if matched else 'none recognized')
+              try:
+                  obj = json.loads(raw)
+                  codes = [e.get('code') for e in obj.get('errors',[]) if isinstance(e,dict) and isinstance(e.get('code'),int)]
+                  if codes: print('Numeric error codes:', codes)
+              except Exception:
+                  pass
           try:
               q = urllib.request.Request('https://api.groq.com/openai/v1/models', headers={'Authorization':'Bearer '+os.environ['GROQ_API_KEY']})
               with urllib.request.urlopen(q,timeout=30) as response:
@@ -48,18 +72,26 @@ jobs:
               print('Groq model listing: HTTP 200; desired model available:', os.environ['GROQ_MODEL'] in available)
           except urllib.error.HTTPError as e:
               print('Groq model listing: HTTP', e.code)
+              safe_error_category(e)
           except Exception as e:
               print('Groq model listing:', type(e).__name__)
-          original_request = providers.request
           def safe_diagnostic_request(url, body, key, header='Authorization', timeout=100):
               service = 'Cloudflare' if 'api.cloudflare.com' in url else ('Groq' if 'api.groq.com' in url else 'Gemini')
+              if service == 'Cloudflare':
+                  body = dict(body)
+                  body.pop('seed', None)
               try:
-                  result = original_request(url,body,key,header,timeout)
+                  q = urllib.request.Request(url, data=json.dumps(body, ensure_ascii=False).encode(), headers={'Content-Type':'application/json','Accept':'application/json',header:key}, method='POST')
+                  with urllib.request.urlopen(q,timeout=timeout) as response:
+                      result = (response.read(), response.headers.get('Content-Type',''))
                   print(service + ' inference: HTTP success; JSON response:', 'json' in result[1])
                   return result
+              except urllib.error.HTTPError as e:
+                  print(service + ' inference: HTTP ' + str(e.code))
+                  safe_error_category(e)
+                  raise RuntimeError('Provider HTTP '+str(e.code)) from None
               except Exception as e:
-                  match = re.fullmatch(r'Provider HTTP ([0-9]{3})',str(e))
-                  print(service + ' inference: ' + ('HTTP ' + match.group(1) if match else type(e).__name__))
+                  print(service + ' inference: ' + type(e).__name__)
                   raise
           providers.request = safe_diagnostic_request
           original_gemini = providers.gemini
