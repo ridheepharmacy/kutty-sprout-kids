@@ -1,0 +1,88 @@
+name: Apply and verify licensed Piper narration
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: kuttysprout-publisher
+  cancel-in-progress: false
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Apply targeted patch to existing deployment
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import ast
+          def edit(path,old,new):
+              p=Path(path); value=p.read_text()
+              assert value.count(old)==1, f'Unexpected source for {path}: {old[:60]}'
+              p.write_text(value.replace(old,new),encoding='utf-8')
+          p=Path('kids/audio.py')
+          original=p.read_text()
+          assert 'import edge_tts' in original and 'signal=np.zeros' in original, 'Expected existing narration-only deployment'
+          p.write_text("\"\"\"Offline Piper speech; no synthesized music or fabricated word timestamps.\"\"\"\nimport asyncio, math, os, shutil, tempfile, urllib.request, wave, subprocess\nfrom functools import lru_cache\nfrom pathlib import Path\nimport numpy as np\n\nRATE=24000\nVOICES={\n    'en':('https://huggingface.co/rhasspy/piper-voices/resolve/217ddc79818708b078d0d14a8fae9608b9d77141/en/en_US/ljspeech/medium/','en_US-ljspeech-medium'),\n    'ta':('https://huggingface.co/tinisoft/piper-ta_IN-rasa_female-medium/resolve/89e15edafc8b31e66ddf25f2adbe3bd3f20a9496/','ta_IN-rasa_female-medium'),\n}\n@lru_cache(maxsize=2)\ndef voice(lang):\n    from piper_tts import PiperVoice\n    base,name=VOICES[lang]\n    folder=Path(os.getenv('RUNNER_TEMP',tempfile.gettempdir()))/'kuttysprout-piper-pinned'\n    folder.mkdir(parents=True,exist_ok=True)\n    model=folder/(name+'.onnx')\n    for suffix,minimum,maximum in (('.onnx',10000000,100000000),('.onnx.json',1000,100000)):\n        target=folder/(name+suffix)\n        if target.exists() and minimum<=target.stat().st_size<=maximum: continue\n        partial=target.with_suffix(target.suffix+'.part')\n        try:\n            req=urllib.request.Request(base+name+suffix,headers={'User-Agent':'KuttySprout-Piper/1.0'})\n            with urllib.request.urlopen(req,timeout=120) as response, partial.open('wb') as handle:\n                while True:\n                    block=response.read(1024*1024)\n                    if not block: break\n                    handle.write(block)\n                    if handle.tell()>maximum: raise ValueError('Voice download exceeds expected size')\n            if partial.stat().st_size<minimum: raise ValueError('Incomplete pinned voice download')\n            partial.replace(target)\n        finally:\n            partial.unlink(missing_ok=True)\n    return PiperVoice.load(str(model),use_cuda=False)\n\ndef read_audio(p):\n    raw=subprocess.check_output(['ffmpeg','-v','error','-i',str(p),'-f','f32le','-ac','1','-ar',str(RATE),'-'],timeout=90)\n    a=np.frombuffer(raw,dtype='<f4').copy()\n    if not len(a) or not np.all(np.isfinite(a)) or float(np.sqrt(np.mean(a*a)))<.006: raise ValueError('Silent or invalid narration')\n    return a\n\ndef wav(path,a):\n    with wave.open(str(path),'wb') as f:\n        f.setnchannels(1); f.setsampwidth(2); f.setframerate(RATE)\n        f.writeframes((np.clip(a,-1,1)*32767).astype('<i2').tobytes())\n\ndef trim(a):\n    active=np.flatnonzero(np.abs(a)>.004)\n    if not len(active): raise ValueError('Silent utterance')\n    pad=int(.07*RATE)\n    return a[max(0,active[0]-pad):min(len(a),active[-1]+pad+1)]\n\nasync def speech(text,lang,out,attempt):\n    from piper_tts import SynthesisConfig\n    if lang not in VOICES or not text.strip(): raise ValueError('Invalid narration input')\n    config=SynthesisConfig(length_scale=(1.14,1.04,1.23)[attempt%3],sentence_silence=.12)\n    with wave.open(str(out),'wb') as handle:\n        voice(lang).synthesize_wav(text,handle,syn_config=config)\n    a=trim(read_audio(out)); d=len(a)/RATE\n    if not 1<d<18: raise ValueError('Narration duration out of bounds')\n    wav(out,a)\n    # The model does not emit word timestamps. Use actual full-utterance duration.\n    return d,[{'start':0.0,'end':d,'word':''}]\n\ndef retime(a,tempo):\n    if abs(tempo-1)<.001:return a\n    raw=subprocess.run(['ffmpeg','-v','error','-f','f32le','-ar',str(RATE),'-ac','1','-i','-','-af',f'atempo={tempo:.6f}','-f','f32le','-ar',str(RATE),'-ac','1','-'],input=a.astype('<f4').tobytes(),stdout=subprocess.PIPE,stderr=subprocess.PIPE,check=True,timeout=90).stdout\n    return trim(np.frombuffer(raw,dtype='<f4').copy())\n\nasync def build_audio(data,topic,folder,attempt):\n    folder=Path(folder); scenes=[]; timeline=0\n    for i,s in enumerate(data['scenes']):\n        voices=[]\n        for lang in ('en','ta'):\n            p=folder/f'{i:02d}_{lang}.wav'\n            await speech(s[lang],lang,p,attempt)\n            a=read_audio(p)\n            voices.append((lang,a))\n        total=sum(len(a)/RATE for _,a in voices)\n        target=min(15.4,max(8.9,total)); tempo=total/target\n        if not .68<=tempo<=1.40: raise ValueError('Narration pacing outside safe bounds')\n        if abs(tempo-1)>.001: voices=[(lang,retime(a,tempo)) for lang,a in voices]\n        total=sum(len(a)/RATE for _,a in voices)\n        ds=math.ceil(max(12.2,total+2.0)*24)/24\n        if ds>18 or ds-total>3.8: raise ValueError('Scene duration or narration pauses out of bounds')\n        gap=ds-total\n        # Distribute measured pauses across languages and neighboring scenes. No\n        # background tone masks silence; preserve original silence QA.\n        start=.23*gap; cues=[]\n        signal=np.zeros(int(ds*RATE),dtype=np.float32)\n        for lang,a in voices:\n            idx=int(start*RATE); end=idx+len(a)\n            if end>len(signal):raise ValueError('Narration overrun')\n            rms=float(np.sqrt(np.mean(a*a)))\n            if rms<.006:raise ValueError('Silent narration')\n            signal[idx:end]+=a*min(3,.13/max(rms,.001))\n            cues.append(dict(lang=lang,word='',start=idx/RATE,end=end/RATE,line=s[lang]))\n            start=end/RATE+.54*gap\n        peak=max(float(np.max(np.abs(signal))),.01); signal*=min(1,.90/peak)\n        p=folder/f'{i:02d}.wav'; wav(p,signal)\n        scenes.append({'index':i,'role':s['role'],'duration':ds,'start':timeline,'cues':cues,'en':s['en'],'ta':s['ta'],'audio':str(p)})\n        timeline+=ds\n    if not 120<=timeline<=180:raise ValueError('Daily duration outside 2–3 minutes')\n    return scenes\n",encoding='utf-8')
+          edit('requirements.txt','edge-tts>=7.2,<8','piper-tts==1.9.2')
+          gate="    if os.getenv('EDGE_TTS_ALLOWED','no').lower()!='yes':raise ValueError('Set EDGE_TTS_ALLOWED=yes after checking intended voice-service rights')\n"
+          edit('kids/main.py',gate,'')
+          edit('kids/main.py',"            data=script(topic,provider)\n","            try: data=script(topic,provider)\n            except RuntimeError as e:\n                if provider!='groq' or str(e)!='Provider HTTP 403': raise\n                print('Groq access denied; using existing Gemini editorial fallback.')\n                provider='gemini';data=script(topic,provider)\n")
+          old="        for f in (gemini,groq):\n            assert f('Return only JSON {\"ok\":true}').get('ok') is True\n        print('Text endpoints responded.')"
+          new="        assert gemini('Return only JSON {\"ok\":true}').get('ok') is True\n        print('Gemini text endpoint verified.')\n        try:\n            assert groq('Return only JSON {\"ok\":true}').get('ok') is True\n            print('Groq text endpoint verified.')\n        except RuntimeError as e:\n            if str(e)!='Provider HTTP 403':raise\n            print('Groq unavailable (HTTP 403); Gemini fallback remains active.')"
+          edit('kids/main.py',old,new)
+          edit('kids/main.py',"Path(t)/f'{lang}.mp3'","Path(t)/f'{lang}.wav'")
+          edit('kids/main.py',"Speech and word-boundary streams verified.","Offline neural Tamil and English speech and measured utterance timings verified.")
+          credits="Tamil voice: tinisoft Piper Rasa Female medium, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); trained on AI4Bharat Rasa (Praveen Srinivasa Varadhan, Ashwin Sankar, Giri Raju and Mitesh M. Khapra, INTERSPEECH 2024; https://huggingface.co/datasets/ai4bharat/Rasa). Voice model: https://huggingface.co/tinisoft/piper-ta_IN-rasa_female-medium. English voice: Piper LJSpeech medium (Rhasspy, MIT model repository; public-domain LJSpeech corpus). Both are synthetic speech; audio timing and levels are adapted for this video."
+          end="    return {'title':title,'description':desc,'tags':tags,'marker':marker}"
+          edit('kids/main.py',end,"    desc+='\\n\\nNarration credits: '+ "+repr(credits)+"\\n".replace("\\n","\n")+end)
+          edit('kids/visuals.py',"    # Real word-boundary timestamps select active line. Highlight the active token;","    # Measured utterance timestamps select the active line; no fabricated word timing.")
+          readme=Path('README.md')
+          readme.write_text("# Deployment update: licensed offline narration\n\nThe deployed pipeline uses Piper neural TTS on the free GitHub Actions runner, not Microsoft Edge Read Aloud. No speech API key, paid service, or EDGE_TTS_ALLOWED flag is required. Old Edge TTS and word-boundary instructions below describe the preserved original archive and are superseded for this deployment. The subtitle cues represent measured full utterances; no word-level timing is invented. Audio contains narration only; original media, caption and editorial QA checks remain required. Groq may return HTTP 403; the original Gemini review fallback is retained.\n\n"+credits+"\n\n---\n\n"+readme.read_text(),encoding='utf-8')
+          for path in ('kids/audio.py','kids/main.py','kids/visuals.py'):
+              ast.parse(Path(path).read_text(),filename=path)
+          print('Targeted narration changes prepared; original ZIP untouched.')
+          PY
+      - name: Install free offline speech and original dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg fonts-noto-core fonts-dejavu-core libraqm0
+          python -m pip install --disable-pip-version-check -r requirements.txt
+      - name: Run original tests
+        run: python -m unittest discover -s tests -v
+      - name: Verify both neural voices and scene timing without publication
+        run: |
+          python - <<'PY'
+          import asyncio,tempfile,subprocess
+          from pathlib import Path
+          from kids.audio import speech,build_audio
+          with tempfile.TemporaryDirectory() as d:
+              dir=Path(d)
+              en='Look at the blue circle and count the little stars beside it.'
+              ta='நீல வட்டத்தைப் பார்த்து அதன் அருகில் இருக்கும் சிறிய நட்சத்திரங்களை எண்ணிப் பாருங்கள்.'
+              for lang,line in [('en',en),('ta',ta)]:
+                  duration,cues=asyncio.run(speech(line,lang,dir/f'{lang}.wav',0))
+                  assert 1<duration<18 and len(cues)==1 and cues[0]['end']==duration
+                  print(f'{lang} neural voice verified: {duration:.2f}s')
+              data={'scenes':[{'role':'test','en':en,'ta':ta} for _ in range(10)]}
+              scenes=asyncio.run(build_audio(data,{'id':'test'},dir,0))
+              assert len(scenes)==10 and 120<=sum(s['duration'] for s in scenes)<=180
+              for s in scenes:
+                  assert [c['lang'] for c in s['cues']]==['en','ta']
+                  p=subprocess.run(['ffmpeg','-hide_banner','-i',s['audio'],'-af','silencedetect=n=-48dB:d=2.5','-f','null','-'],capture_output=True,text=True,check=True)
+                  assert 'silence_start:' not in p.stderr,'Long silence in narration mix'
+              print('Ten-scene bilingual audio: measured caption cues, bounded duration and silence verified. No upload.')
+          PY
+      - name: Commit only tested narration changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add kids/audio.py kids/main.py kids/visuals.py requirements.txt README.md
+          git commit -m "Use tested, licensed offline Piper bilingual narration"
+          git push origin HEAD:main
