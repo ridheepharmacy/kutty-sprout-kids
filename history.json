@@ -15,7 +15,13 @@
       "at": "2026-12-27T00:55:55.503423+00:00"
     }
   ],
-  "intents": {},
+  "intents": {
+    "day-2026-12-27": {
+      "topic_id": "rhyme:Fish:Little Hill:Curiosity",
+      "created": "2026-12-27",
+      "state": "requested"
+    }
+  },
   "attempts": {
     "day-2026-12-27": 1
   }
