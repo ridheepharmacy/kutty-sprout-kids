@@ -1,6 +1,16 @@
 {
   "version": 1,
-  "episodes": [],
+  "episodes": [
+    {
+      "key": "day-2026-12-27",
+      "date": "2026-12-27",
+      "video_id": "rD5MTz9NqNg",
+      "duration": 139.704667,
+      "title": "Fish in the Little Hill: Curiosity | மீன் - சிறிய மலை - ஆர்வம் | Tamil & English",
+      "topic_id": "rhyme:Fish:Little Hill:Curiosity",
+      "kind": "rhyme"
+    }
+  ],
   "compilations": [],
   "runs": [
     {
@@ -15,14 +25,7 @@
       "at": "2026-12-27T00:55:55.503423+00:00"
     }
   ],
-  "intents": {
-    "day-2026-12-27": {
-      "topic_id": "rhyme:Fish:Little Hill:Curiosity",
-      "created": "2026-12-27",
-      "state": "requested",
-      "video_id": "rD5MTz9NqNg"
-    }
-  },
+  "intents": {},
   "attempts": {
     "day-2026-12-27": 1
   }
