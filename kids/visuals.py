@@ -104,8 +104,16 @@ def caption_tile(cue):
     # draw Tamil as full shaped words, not per-codepoint glyphs.
     text,word=cue['line'],cue['word']; im=Image.new('RGBA',(1160,116),(0,0,0,0)); d=ImageDraw.Draw(im)
     rect(d,(0,0,1159,115),'#263B5B',25)
-    lines=split_lines(text)
-    ft=font(31,tamil(text)); y=58 if len(lines)==1 else 31
+    # Preserve two-line safe margins, with a bounded readable font fit.
+    for size in range(31,23,-1):
+        try:
+            lines=split_lines(text,size=size)
+            break
+        except ValueError:
+            continue
+    else:
+        raise ValueError('Caption too wide even at minimum safe font')
+    ft=font(size,tamil(text)); y=58 if len(lines)==1 else 31
     for line in lines:
         words=line.split(); width=ft.getlength(line); x=(1160-width)/2
         for token in words:
