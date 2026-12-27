@@ -1,3 +1,7 @@
+# Publishing update: alternate single-language episodes
+
+From 28 December 2026 IST, Tamil-only and English-only daily episodes alternate by calendar date. Each episode has two utterances in the selected language per scene, matching narration, captions, visual labels, thumbnail and YouTube language metadata. The existing bilingual video and original archive are preserved. Weekly compilation selects five unused episodes in the same recorded language, skipping legacy bilingual sources and waiting until five are available. Both schedules and all quality gates remain in place. The daily and weekly workflow display names are historical.
+
 # Deployment update: licensed offline narration
 
 The deployed pipeline uses Piper neural TTS on the free GitHub Actions runner, not Microsoft Edge Read Aloud. No speech API key, paid service, or EDGE_TTS_ALLOWED flag is required. Old Edge TTS and word-boundary instructions below describe the preserved original archive and are superseded for this deployment. The subtitle cues represent measured full utterances; no word-level timing is invented. Audio contains narration only; original media, caption and editorial QA checks remain required. Groq may return HTTP 403; the original Gemini review fallback is retained.

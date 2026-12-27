@@ -25,6 +25,7 @@ def groq(prompt):
 def call_provider(name,prompt):
     return (gemini if name=='gemini' else groq)(prompt)
 def validate_script(data,topic):
+    if topic.get("language") in ("en","ta"):return validate_single_script(data,topic)
     if not isinstance(data,dict) or not isinstance(data.get('scenes'),list) or len(data['scenes'])!=10: raise ValueError('Expected ten scenes')
     expected=plan(topic); unique=set()
     for e,s in zip(expected,data['scenes']):
@@ -39,7 +40,45 @@ def validate_script(data,topic):
         if key in unique: raise ValueError('Duplicate scene')
         unique.add(key)
     return data
+def validate_single_script(data,topic):
+    from kids.language import check_language_text
+    from kids.qa import check_text
+    from kids.visuals import caption_tile
+    lang=topic['language']
+    if not isinstance(data,dict) or set(data)!={'scenes'} or not isinstance(data['scenes'],list) or len(data['scenes'])!=10:
+        raise ValueError('Expected exactly ten single-language scenes')
+    seen=set()
+    for expected,scene in zip(plan(topic),data['scenes']):
+        if not isinstance(scene,dict) or set(scene)!={'role','lines'} or scene['role']!=expected['role'] or not isinstance(scene['lines'],list) or len(scene['lines'])!=2:
+            raise ValueError('Expected two selected-language utterances per scene')
+        for line in scene['lines']:
+            check_language_text(line,lang)
+            lo,hi=(7,18) if lang=='en' else (5,16)
+            if not lo<=len(line.split())<=hi or len(line)>180:raise ValueError('Utterance length outside limits')
+            if lang=='en' and re.search(r'\b(buy|subscribe|click|password|address|phone number|knife|scissors|fire|matches|gun|blood|sexy|kill|suicide|poison|choke)\b',line.lower()):raise ValueError('Prohibited language')
+            if line in seen:raise ValueError('Duplicate utterance')
+            seen.add(line)
+            check_text(line)
+            caption_tile({'line':line,'word':''})
+    return data
+
+def single_script(topic,provider):
+    lang=topic['language']; name='Tamil' if lang=='ta' else 'English'
+    spec={'topic':topic,'scenes':plan(topic),'language':name}
+    rule="Use natural spoken Tamil in Tamil script only, apart from numbers and punctuation. Each utterance 8-12 words." if lang=='ta' else "Use clear English only. Each utterance 12-16 words."
+    prompt=f"""You are an adult preschool curriculum writer for children aged 3-6. Produce a complete {name}-ONLY episode, not a translation or language lesson in the other language. {rule}
+Return only JSON object such as {{"scenes":[{{"role":"...","lines":["first complete utterance","second complete utterance"]}}]}}. Exactly ten scenes, matching the supplied roles in order. Exactly two coherent, distinct utterances in each scene, rich enough to fill two short narrated segments and concise enough for two-line captions. Both must be in {name} only. Never include another language. No duplicate utterances, placeholders, stage directions, links, commerce, requests for personal data, copyrighted characters, known rhymes, unsafe instructions, or unsupported claims. The actual visual facts and supplied story beats are binding. Warm, original, clear child-friendly text. For rhyme: original spoken rhythmic recitation, not an existing song, about the specified pretend animal, setting, and moral, with the second friend arriving at the specified scene. For count: exactly the shown number of shapes, no other quantities; count or ask children to count. For paired topics: describe only the two exact visible concepts. For English phonics: letter and exact word, no speculative phonetics. For craft: follow only the clearly specified additions in order, using paper and crayons only, no unseen materials. Flow naturally from introduction through demonstration and practice to takeaway.
+Specification: """+json.dumps(spec,ensure_ascii=False)
+    data=validate_single_script(call_provider(provider,prompt),topic)
+    reviewer='groq' if provider=='gemini' else 'gemini'
+    review=f"""Act as a conservative fluent {name} preschool editor. Approve only when every utterance is natural {name} only, age-appropriate, original, grammatically correct, factually accurate against the exact visual specification, and two coherent utterances per scene. Reject other-language words or transliteration, copyrighted rhymes, commercial or unsafe content, claims unsupported by the visible subject, craft instructions not matching the exact visible steps, and incoherent story beats. This is a prerecorded educational video created by an adult. Return only JSON {{"approved":true/false,"reasons":["..."]}}. Data: """+json.dumps({'spec':spec,'script':data},ensure_ascii=False)
+    try: result=call_provider(reviewer,review)
+    except Exception:result=call_provider(provider,review)
+    if result.get('approved') is not True:raise ValueError('Automated editorial review rejected script')
+    return data
+
 def script(topic,provider):
+    if topic.get("language") in ("en","ta"):return single_script(topic,provider)
     spec={'topic':topic,'scenes':plan(topic)}
     prompt='''You are an adult preschool curriculum writer for ages 3-6, Tamil diaspora and India.
 Return ONLY JSON object {"scenes":[{"role":"...", "en":"...", "ta":"..."}]}.

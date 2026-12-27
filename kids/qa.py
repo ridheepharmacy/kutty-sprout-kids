@@ -48,17 +48,29 @@ def prepublish(video,thumb,kind,scenes=None):
     checked={'en':0,'ta':0}
     if kind=='daily':
         if not scenes or len(scenes)!=10:raise ValueError('Missing caption timeline')
+        from kids.language import check_language_text
+        language=scenes[0].get('language')
+        if language and language not in ('en','ta'):raise ValueError('Unknown episode language')
         for s in scenes:
-            for lang in ('en','ta'):
-                check_text(s[lang])
-                words=[c for c in s['cues'] if c['lang']==lang and c['end']-c['start']>=.12]
-                if not words:raise ValueError('Missing language captions')
-                cue=max(words,key=lambda x:x['end']-x['start'])
+            if language:
+                cues=s['cues']
+                if s.get('language')!=language or len(cues)!=2 or [c['line'] for c in cues]!=s['lines'] or any(c['lang']!=language or c['end']-c['start']<.12 for c in cues):
+                    raise ValueError('Mixed-language episode or missing utterance caption')
+                for cue in cues:check_language_text(cue['line'],language)
+            else:
+                cues=[]
+                for lang in ('en','ta'):
+                    if s.get('language'):raise ValueError('Mixed legacy and selected-language scenes')
+                    words=[c for c in s['cues'] if c['lang']==lang and c['end']-c['start']>=.12]
+                    if not words:raise ValueError('Missing language captions')
+                    cues.append(max(words,key=lambda x:x['end']-x['start']))
+            for cue in cues:
+                check_text(cue['line'])
                 actual=sample_frame(video,s['start']+(cue['start']+cue['end'])/2)[608:700,78:1202]
                 expected=np.array(caption_tile(cue).convert('RGB'))[14:106,18:1142]
-                # Compare decoded caption pixels to intended shaped text, allowing lossy compression.
                 diff=np.mean(np.abs(actual.astype(np.int16)-expected.astype(np.int16)))
                 textmask=np.max(expected,axis=-1)>170
                 if textmask.sum()<150 or diff>15 or np.mean(np.abs(actual[textmask].astype(np.int16)-expected[textmask].astype(np.int16)))>65:raise ValueError('Rendered caption differs from intended text')
-                checked[lang]+=1
+                checked[cue['lang']]+=1
+        if language and checked!={lang:20 if lang==language else 0 for lang in ('en','ta')}:raise ValueError('Selected-language caption gate incomplete')
     return {'duration':d,'integrated_lufs':float(loud[-1]),'peak_dbfs':float(peaks[-1]),'caption_samples':checked,'sha256':digest(video),'thumbnail_sha256':digest(thumb),'motion_min_window':float(min(np.max(delta[i:i+4]) for i in range(len(delta)-4)))}

@@ -72,16 +72,22 @@ async def build_audio(data,topic,folder,attempt):
     folder=Path(folder); scenes=[]; timeline=0
     for i,s in enumerate(data['scenes']):
         voices=[]
-        for lang in ('en','ta'):
-            p=folder/f'{i:02d}_{lang}.wav'
-            await speech(s[lang],lang,p,attempt)
+        language=topic.get('language')
+        if language in ('en','ta'):
+            from kids.language import check_language_text
+            if len(s['lines'])!=2:raise ValueError('Expected two selected-language utterances')
+            utterances=[(language,check_language_text(line,language)) for line in s['lines']]
+        else:utterances=[(lang,s[lang]) for lang in ('en','ta')]
+        for j,(lang,line) in enumerate(utterances):
+            p=folder/f'{i:02d}_{lang}_{j}.wav'
+            await speech(line,lang,p,attempt)
             a=read_audio(p)
-            voices.append((lang,a))
-        total=sum(len(a)/RATE for _,a in voices)
+            voices.append((lang,line,a))
+        total=sum(len(a)/RATE for _,_,a in voices)
         target=min(15.4,max(8.9,total)); tempo=total/target
         if not .68<=tempo<=1.40: raise ValueError('Narration pacing outside safe bounds')
-        if abs(tempo-1)>.001: voices=[(lang,retime(a,tempo)) for lang,a in voices]
-        total=sum(len(a)/RATE for _,a in voices)
+        if abs(tempo-1)>.001: voices=[(lang,line,retime(a,tempo)) for lang,line,a in voices]
+        total=sum(len(a)/RATE for _,_,a in voices)
         ds=math.ceil(max(12.2,total+2.0)*24)/24
         if ds>18 or ds-total>3.8: raise ValueError('Scene duration or narration pauses out of bounds')
         gap=ds-total
@@ -89,17 +95,18 @@ async def build_audio(data,topic,folder,attempt):
         # background tone masks silence; preserve original silence QA.
         start=.23*gap; cues=[]
         signal=np.zeros(int(ds*RATE),dtype=np.float32)
-        for lang,a in voices:
+        for lang,line,a in voices:
             idx=int(start*RATE); end=idx+len(a)
             if end>len(signal):raise ValueError('Narration overrun')
             rms=float(np.sqrt(np.mean(a*a)))
             if rms<.006:raise ValueError('Silent narration')
             signal[idx:end]+=a*min(3,.13/max(rms,.001))
-            cues.append(dict(lang=lang,word='',start=idx/RATE,end=end/RATE,line=s[lang]))
+            cues.append(dict(lang=lang,word='',start=idx/RATE,end=end/RATE,line=line))
             start=end/RATE+.54*gap
         peak=max(float(np.max(np.abs(signal))),.01); signal*=min(1,.90/peak)
         p=folder/f'{i:02d}.wav'; wav(p,signal)
-        scenes.append({'index':i,'role':s['role'],'duration':ds,'start':timeline,'cues':cues,'en':s['en'],'ta':s['ta'],'audio':str(p)})
+        text_fields={'language':language,'lines':s['lines']} if language in ('en','ta') else {'en':s['en'],'ta':s['ta']}
+        scenes.append({'index':i,'role':s['role'],'duration':ds,'start':timeline,'cues':cues,'audio':str(p),**text_fields})
         timeline+=ds
     if not 120<=timeline<=180:raise ValueError('Daily duration outside 2–3 minutes')
     return scenes

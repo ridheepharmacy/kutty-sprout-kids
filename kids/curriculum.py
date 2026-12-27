@@ -55,7 +55,7 @@ def catalog(kind):
                 topic=dict(id='craft:composition:'+':'.join(objects),kind=kind,en=f'Draw {en}',ta=f'{ta} வரைவோம்',recipe='+'.join(objects),parts=parts,objects=list(objects),goal=f'Create a {count}-picture drawing of {en}, one object at a time, using paper and crayons only.')
                 if count==3:topic['step_groups']=[[1,2],[3],[4],[5,6],[7],[8],[9,10],[11,12]]
                 yield topic
-def select(history,kind):
+def select(history,kind,language=None):
     used={x['topic_id'] for x in history['episodes']}
     used|={r.get('topic_id') for r in history['intents'].values()}
     # Mix learning types and avoid successive same craft/animal by hash-based ordering.
@@ -70,7 +70,8 @@ def select(history,kind):
         rank={m:(i-n)%len(modes) for i,m in enumerate(modes)}
         items.sort(key=lambda x:rank[x['mode']])
     for x in items:
-        if x['id'] not in used: return x
+        if language=='ta' and x.get('mode')=='phonics':continue
+        if x['id'] not in used:return x
     raise ValueError('Curriculum exhausted; extend reviewed curriculum, never recycle a topic.')
 def plan(topic):
     if topic['kind']=='craft':

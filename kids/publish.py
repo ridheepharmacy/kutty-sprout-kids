@@ -30,7 +30,7 @@ def lookup(yt,playlist,marker):
     return found[0] if found else None
 def upload(yt,manifest,video):
     public=os.getenv('PUBLISH_MODE','public')=='public'
-    body={'snippet':{'title':manifest['title'],'description':manifest['description'],'tags':manifest['tags'],'categoryId':'27','defaultLanguage':'ta','defaultAudioLanguage':'ta'},'status':{'privacyStatus':'public' if public else 'private','selfDeclaredMadeForKids':True,'containsSyntheticMedia':True},'paidProductPlacementDetails':{'hasPaidProductPlacement':False}}
+    body={'snippet':{'title':manifest['title'],'description':manifest['description'],'tags':manifest['tags'],'categoryId':'27','defaultLanguage':manifest.get('language','ta'),'defaultAudioLanguage':manifest.get('language','ta')},'status':{'privacyStatus':'public' if public else 'private','selfDeclaredMadeForKids':True,'containsSyntheticMedia':True},'paidProductPlacementDetails':{'hasPaidProductPlacement':False}}
     req=yt.videos().insert(part='snippet,status,paidProductPlacementDetails',body=body,media_body=MediaFileUpload(str(video),mimetype='video/mp4',chunksize=8*1024*1024,resumable=True),notifySubscribers=False)
     response=None
     while response is None:

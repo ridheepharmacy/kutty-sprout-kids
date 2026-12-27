@@ -135,8 +135,10 @@ def role_title(s,topic):
 def scene_frame(topic,s,t,bg,tiles,thumb=False):
     im=bg.copy(); d=ImageDraw.Draw(im)
     rect(d,(35,24,1245,146),'#FFFFFF',28)
+    lang=topic.get('language')
     label,ta=role_title(s,topic)
-    centered(d,label,(640,59),1160,42);centered(d,ta,(640,108),1160,34,GREEN)
+    if lang in ('en','ta'):centered(d,ta if lang=='ta' else label,(640,86),1160,46)
+    else:centered(d,label,(640,59),1160,42);centered(d,ta,(640,108),1160,34,GREEN)
     phase=int(t/3.6); bounce=math.sin(t*2.9)*12; pulse=1+.025*math.sin(t*2.4)
     rect(d,(73,166,1207,579),'#FFFEF8',33)
     # Animated visual progress cues (not strobing).
@@ -173,7 +175,8 @@ def scene_frame(topic,s,t,bg,tiles,thumb=False):
             d.ellipse((xx-11,yy-11,xx+11,yy+11),outline='#E6855F',width=4)
         # Crayon pointer follows active step. Materials scene depicts two crayons and paper.
         if count==0:
-            centered(d,'Paper + crayons',(640,365),475,32);centered(d,'காகிதம் + மெழுகு வண்ணங்கள்',(640,412),480,24)
+            if lang in ('en','ta'):centered(d,'காகிதம் + மெழுகு வண்ணங்கள்' if lang=='ta' else 'Paper + crayons',(640,385),480,30)
+            else:centered(d,'Paper + crayons',(640,365),475,32);centered(d,'காகிதம் + மெழுகு வண்ணங்கள்',(640,412),480,24)
         for j,col in enumerate(['#F06D69','#5CABE5','#64BF83']):
             xx=210+j*44; yy=450+8*math.sin(t*2+j);rect(d,(xx,yy-75,xx+24,yy+70),col,7)
             d.polygon([(xx,yy-75),(xx+12,yy-92),(xx+24,yy-75)],fill=col)
@@ -197,7 +200,7 @@ def scene_frame(topic,s,t,bg,tiles,thumb=False):
                 shape(d,'star',540+((t%4)/4)*190,290,55,55,'#F5CB72')
             elif s['index']>=8:
                 shape(d,'heart',640,292+bounce,90,82,'#F6A1AE')
-        centered(d,topic['animal'][0],(640,535),500,39)
+        centered(d,topic['animal'][1 if lang=='ta' else 0],(640,535),500,39)
         # Visual movement: floating notes and leaves, shifting with each phrase.
         for j in range(5):
             a=t*.8+j; xx=180+j*195+math.sin(a)*30; yy=245+math.cos(a)*27
@@ -221,11 +224,14 @@ def scene_frame(topic,s,t,bg,tiles,thumb=False):
                     c=topic['shapes'][i];shape(d,c[2],x,345+bounce*(1 if i==0 else -1),200*pulse,200*pulse,['#86C8EC','#F5B86E'][i]);en,ta=c[:2]
                 else:
                     c=topic['animals'][i];creature(d,c[2],x,345+bounce*(1 if i==0 else -1),210*pulse,t);en,ta=c[:2]
-                centered(d,en,(x,489),400,36);centered(d,ta,(x,537),400,30,GREEN)
+                if lang in ('en','ta'):centered(d,ta if lang=='ta' else en,(x,510),400,40)
+                else:centered(d,en,(x,489),400,36);centered(d,ta,(x,537),400,30,GREEN)
         else:
+            if lang=='ta':raise ValueError('English phonics cannot appear in Tamil-only episode')
             centered(d,topic['letter'],(390,355+bounce),380,205,'#556FB0')
             creature(d,topic['icon'],860,350-bounce,210*pulse,t)
-            centered(d,topic['word'],(860,500),400,38);centered(d,topic['wordta'],(860,543),400,30,GREEN)
+            if lang=='en':centered(d,topic['word'],(860,520),400,43)
+            else:centered(d,topic['word'],(860,500),400,38);centered(d,topic['wordta'],(860,543),400,30,GREEN)
     if not thumb:
         panel=im.crop((90,200,1190,570))
         factor=1.0+.018*(1+math.sin(t*1.35))/2
@@ -240,8 +246,8 @@ def scene_frame(topic,s,t,bg,tiles,thumb=False):
             prior=[i for i,c in enumerate(s['cues']) if c['start']<=t and t-c['end']<.28]
             active=prior[-1] if prior else None
         if active is not None: im.paste(tiles[active],(60,594),tiles[active])
-        else: centered(ImageDraw.Draw(im),'KuttySprout Kids',(640,647),900,36,GREEN)
-    else: centered(d,'Tamil + English  •  தமிழ் + ஆங்கிலம்',(640,647),1130,39,GREEN)
+        else: centered(ImageDraw.Draw(im),'குட்டி ஸ்பிரவுட் கிட்ஸ்' if lang=='ta' else 'KuttySprout Kids',(640,647),900,36,GREEN)
+    else: centered(d,('தமிழில் கற்றல்' if lang=='ta' else 'Learn in English') if lang in ('en','ta') else 'Tamil + English  •  தமிழ் + ஆங்கிலம்',(640,647),1130,39,GREEN)
     return im
 def thumbnail(topic,s,bg,path):
     im=scene_frame(topic,s,1,bg,[],True)
