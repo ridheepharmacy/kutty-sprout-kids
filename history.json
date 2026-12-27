@@ -5,8 +5,9 @@
   "runs": [
     {
       "key": "day-2026-12-27",
-      "status": "started",
-      "at": "2026-12-27T00:48:38.975183+00:00"
+      "status": "failed",
+      "at": "2026-12-27T00:48:38.975183+00:00",
+      "error": "RuntimeError"
     }
   ],
   "intents": {},
