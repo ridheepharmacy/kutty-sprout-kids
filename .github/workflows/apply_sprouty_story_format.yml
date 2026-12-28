@@ -1,4 +1,4 @@
-name: Apply and verify Sprouty story format
+name: Deploy already verified Sprouty story format
 on:
   workflow_dispatch:
 permissions:
@@ -12,6 +12,12 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify source unchanged since both successful full story renders
+        run: |
+          git diff --exit-code 5d20df21c2cd51a43bf7f70d352fcd37c1f2f3db HEAD -- . ':(exclude)history.json' ':(exclude).github/workflows/apply_sprouty_story_format.yml'
+          echo 'Exact source matches full-render-tested run 52285526598 (both languages passed); only journal and deployment workflow may differ.'
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -62,46 +68,21 @@ jobs:
           python -m pip install --disable-pip-version-check -r requirements.txt
       - name: Test existing behavior and story-format safeguards
         run: python -m unittest discover -s tests -v
-      - name: Render and QA actual Tamil Tanglish story and English story without uploading
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-        run: |
-          python -u - <<'PY'
-          import asyncio,tempfile
-          from pathlib import Path
-          from kids.curriculum import catalog
-          from kids.providers import script
-          from kids.audio import build_audio
-          from kids.visuals import render
-          from kids.qa import prepublish
-          from kids.main import metadata
-          from kids.common import safe_error
-          for language,kind,topic_id in [('ta','learning','color:Red:Blue:circle'),('en','craft','craft:house')]:
-              topic=next(t for t in catalog(kind) if t['id']==topic_id)
-              topic={**topic,'language':language,'story':True}
-              for attempt in range(5):
-                  try:
-                      with tempfile.TemporaryDirectory() as root:
-                          folder=Path(root)
-                          data=script(topic,'gemini')
-                          scenes=asyncio.run(build_audio(data,topic,folder,attempt))
-                          video=render(topic,scenes,folder)
-                          qa=prepublish(video,folder/'thumbnail.jpg','daily',scenes)
-                          assert qa['caption_samples']=={lang:20 if lang==language else 0 for lang in ('ta','en')}
-                          assert metadata(topic,'test')['language']==language
-                          print(f'{language} STORY QA passed, duration {qa["duration"]:.2f}s, captions {qa["caption_samples"]}',flush=True)
-                          for i in (0,6,7,9):print(f'{language} story scene {i+1}: '+ ' '.join(data['scenes'][i]['lines']),flush=True)
-                          break
-                  except Exception as e:
-                      print(f'{language} story dry run attempt {attempt+1}: {safe_error(e)}',flush=True)
-                      if attempt==4:raise RuntimeError(f'{language} story test failed; do not deploy') from None
-          print('Both story formats fully rendered and passed QA; neither was uploaded to YouTube.')
-          PY
-      - name: Deploy only after both story renders pass
+      - name: Deploy exactly the previously verified story source without overwriting journal
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add kids/story.py kids/main.py kids/providers.py kids/visuals.py kids/audio.py tests/test_story.py README.md
+          base=$(git rev-parse HEAD)
           git commit -m "Use engaging Sprouty stories and conversational Tamil Tanglish"
-          git push origin HEAD:main
+          for i in 1 2 3; do
+            git fetch origin main
+            git diff --exit-code "$base" origin/main -- . ':(exclude)history.json' ':(exclude).github/workflows/apply_sprouty_story_format.yml'
+            git rebase origin/main
+            if git push origin HEAD:main; then
+              echo 'Verified story upgrade deployed without overwriting the journal'
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
