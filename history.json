@@ -9,6 +9,16 @@
       "title": "Fish in the Little Hill: Curiosity | மீன் - சிறிய மலை - ஆர்வம் | Tamil & English",
       "topic_id": "rhyme:Fish:Little Hill:Curiosity",
       "kind": "rhyme"
+    },
+    {
+      "key": "day-2026-12-28",
+      "date": "2026-12-28",
+      "video_id": "gI-Yhwx3onM",
+      "duration": 122.592667,
+      "title": "பச்சை அல்லது இளஞ்சிவப்பு? செவ்வகம் | கற்றல்",
+      "language": "ta",
+      "topic_id": "color:Green:Pink:rect",
+      "kind": "learning"
     }
   ],
   "compilations": [],
@@ -50,15 +60,7 @@
       "at": "2026-12-28T05:15:29.146208+00:00"
     }
   ],
-  "intents": {
-    "day-2026-12-28": {
-      "topic_id": "color:Green:Pink:rect",
-      "language": "ta",
-      "created": "2026-12-28",
-      "state": "requested",
-      "video_id": "gI-Yhwx3onM"
-    }
-  },
+  "intents": {},
   "attempts": {
     "day-2026-12-27": 1,
     "day-2026-12-28": 1
