@@ -66,8 +66,9 @@
     },
     {
       "key": "day-2026-12-29",
-      "status": "started",
-      "at": "2026-12-28T20:54:12.100025+00:00"
+      "status": "failed",
+      "at": "2026-12-28T20:54:12.100025+00:00",
+      "error": "RuntimeError"
     }
   ],
   "intents": {},
