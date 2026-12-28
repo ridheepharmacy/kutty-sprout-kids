@@ -5,6 +5,10 @@ from dotenv import load_dotenv
 from kids.common import ROOT,HISTORY,today,load,atomic,checkpoint,require,run,safe_error,digest,duration
 from kids.curriculum import select
 from kids.language import language_for_day,choose_weekly
+from kids.story import story_title
+
+def choose_story_weekly(h):
+    return choose_weekly({**h,'episodes':[e for e in h['episodes'] if e.get('format')=='sprouty_story_v1']})
 from kids.providers import script,illustration
 from kids.audio import build_audio
 from kids.visuals import render,centered,rect
@@ -16,15 +20,17 @@ def metadata(topic,key,kind='daily',chapters=None,language=None):
     if language not in ('en','ta'): raise ValueError('Publication language required')
     ta=language=='ta'
     if kind=='daily':
-        name=topic[language]
-        suffix=({'rhyme':'குழந்தைப் பாடல்','learning':'கற்றல்','craft':'வரைதல்'} if ta else {'rhyme':'Kids Rhyme','learning':'Kids Learning','craft':'Kids Drawing'})[topic['kind']]
+        name=story_title(topic) if topic.get('story') else topic[language]
+        suffix=('குட்டி கதை' if ta else 'Story for Kids') if topic.get('story') else ({'rhyme':'குழந்தைப் பாடல்','learning':'கற்றல்','craft':'வரைதல்'} if ta else {'rhyme':'Kids Rhyme','learning':'Kids Learning','craft':'Kids Drawing'})[topic['kind']]
         title=f"{name} | {suffix}"
         if len(title)>95:title=f"{suffix} | {'குட்டி ஸ்பிரவுட் கிட்ஸ்' if ta else 'KuttySprout Kids'}"
         desc=(f"இன்றைய பயிற்சி: {name}.\nஎளிய தமிழ் உரை, அசைவுப் படங்கள் மற்றும் மகிழ்ச்சியான பயிற்சி. மூன்று முதல் ஆறு வயதுக் குழந்தைகளுக்காக." if ta else f"Today's activity: {name}.\nLearn through clear English narration, original animated examples and gentle practice. For ages three to six.")
         tags=([name,suffix,'குழந்தைகளுக்கான தமிழ்','தமிழ் கல்வி','குட்டி ஸ்பிரவுட் கிட்ஸ்'] if ta else [name,suffix,'preschool English','early learning','KuttySprout Kids'])
+        if topic.get('story'):
+            desc=(f'ஸ்ப்ரூட்டியோட சின்ன அட்வென்ச்சர்: {topic["ta"]}. கதை, டாங்லிஷ் கலந்த இயல்பான தமிழ் பேச்சு, அசைவுப் படங்கள், ஜாலியான கேள்விகள். மூன்று முதல் ஆறு வயசு குட்டீஸுக்கு.' if ta else f'Join Sprouty on a little story adventure about {topic["en"]}. A playful mystery, animated discovery and a happy ending for ages three to six.')
     else:
-        title='ஐந்து கற்றல் பயிற்சிகள் | வாராந்திரத் தமிழ் தொகுப்பு' if ta else '5 Learning Activities | Weekly English Review'
-        desc=('ஐந்து அசல் தமிழ்ப் பயிற்சிகள். குடும்பத்துடன் பார்த்து, இடையே நிறுத்திப் பயிற்சி செய்யுங்கள்.\n\n' if ta else 'Five original English preschool episodes in one weekly review. Pause between activities and practise together.\n\n')+(chapters or '')
+        title='ஸ்ப்ரூட்டியோட ஐந்து குட்டி கதைகள்' if ta else '5 Sprouty Story Adventures | Weekly Compilation'
+        desc=('ஸ்ப்ரூட்டியோட ஐந்து குட்டி கதைகள். இயல்பான தமிழ் பேச்சு, கொஞ்சம் டாங்லிஷ் கலந்து ஜாலியா கத்துக்கலாம்.\n\n' if ta else 'Five original Sprouty stories in English. Playful adventures and discoveries for preschool children.\n\n')+(chapters or '')
         tags=(['குழந்தைகளுக்கான தமிழ்','தமிழ் கற்றல்','வாராந்திரத் தொகுப்பு','குட்டி ஸ்பிரவுட் கிட்ஸ்'] if ta else ['English preschool compilation','kids learning','weekly preschool review','KuttySprout Kids'])
     marker=f'KuttySprout reference: {key}'
     credits=("Tamil voice: tinisoft Piper Rasa Female medium, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); trained on AI4Bharat Rasa (Praveen Srinivasa Varadhan, Ashwin Sankar, Giri Raju and Mitesh M. Khapra, INTERSPEECH 2024; https://huggingface.co/datasets/ai4bharat/Rasa). Voice model: https://huggingface.co/tinisoft/piper-ta_IN-rasa_female-medium. Synthetic speech; audio timing and levels adapted." if ta else "English voice: Piper LJSpeech medium (Rhasspy, MIT model repository; public-domain LJSpeech corpus). Synthetic speech; audio timing and levels adapted.")
@@ -35,7 +41,7 @@ def metadata(topic,key,kind='daily',chapters=None,language=None):
 def build_daily(h,key,folder):
     kind=('rhyme','learning','craft')[len(h['episodes'])%3]
     language=language_for_day(key)
-    topic={**select(h,kind,language), "language":language}
+    topic={**select(h,kind,language), "language":language, "story":True}
     print("Episode language:",language)
     last=None
     for attempt in range(h.setdefault('attempts',{}).get(key,0),3):
@@ -55,7 +61,7 @@ def build_daily(h,key,folder):
             scenes=asyncio.run(build_audio(data,topic,folder,attempt))
             video=render(topic,scenes,folder,art if got else None)
             qa=prepublish(video,folder/'thumbnail.jpg','daily',scenes)
-            manifest={**metadata(topic,key),'key':key,'date':today(),'topic_id':topic['id'],'kind':kind,'topic_en':topic['en'],'topic_ta':topic['ta'],'duration':qa['duration'],'visual_source':'cloudflare+procedural' if got else 'procedural-original','script_provider':provider,'script_sha256':__import__('hashlib').sha256(json.dumps(data,ensure_ascii=False,sort_keys=True).encode()).hexdigest()}
+            manifest={**metadata(topic,key),'key':key,'date':today(),'topic_id':topic['id'],'kind':kind,'format':'sprouty_story_v1','topic_en':topic['en'],'topic_ta':topic['ta'],'duration':qa['duration'],'visual_source':'cloudflare+procedural' if got else 'procedural-original','script_provider':provider,'script_sha256':__import__('hashlib').sha256(json.dumps(data,ensure_ascii=False,sort_keys=True).encode()).hexdigest()}
             atomic(folder/'qa.json',qa);atomic(folder/'manifest.json',manifest)
             return manifest
         except Exception as e:
@@ -64,7 +70,7 @@ def build_daily(h,key,folder):
 def stamp(seconds):
     s=int(seconds);return f'{s//60:02d}:{s%60:02d}'
 def build_weekly(h,key,folder):
-    choice=choose_weekly(h)
+    choice=choose_story_weekly(h)
     if not choice:raise ValueError('Need five previously uncompiled episodes in a single language')
     language,selected=choice
     last=None
@@ -79,14 +85,14 @@ def build_weekly(h,key,folder):
                 if m['key']!=x['key']:raise ValueError('Wrong archived episode')
                 # Revalidate archive hash and prepublish measurement.
                 q=load(sub/'qa.json')
-                if m.get('language')!=language or q['caption_samples']!={l:20 if l==language else 0 for l in ('en','ta')}:raise ValueError('Source single-language caption gate missing')
+                if m.get('format')!='sprouty_story_v1' or m.get('language')!=language or q['caption_samples']!={l:20 if l==language else 0 for l in ('en','ta')}:raise ValueError('Source single-language caption gate missing')
                 chapter.append(f'{stamp(offset)} {m["topic_"+language]}')
                 p=sub/'episode.mp4';paths.append(p);thumbs.append(sub/'thumbnail.jpg');offset+=duration(p)
             listing=folder/'concat.txt';listing.write_text(''.join(f"file '{p.resolve()}'\n" for p in paths))
             out=folder/'episode.mp4'
             run(['ffmpeg','-hide_banner','-loglevel','error','-y','-f','concat','-safe','0','-i',listing,'-c:v','copy','-af','loudnorm=I=-16:TP=-1.5:LRA=9','-c:a','aac','-b:a','128k','-ar','48000','-ac','2','-movflags','+faststart',out])
             im=Image.new('RGB',(1280,720),'#FFF4D7');d=ImageDraw.Draw(im)
-            centered(d,'ஐந்து கற்றல் பயிற்சிகள்' if language=='ta' else '5 Learning Activities',(640,66),1160,52)
+            centered(d,'ஐந்து குட்டி கதைகள்' if language=='ta' else '5 Sprouty Story Adventures',(640,66),1160,52)
             centered(d,'தமிழ் தொகுப்பு' if language=='ta' else 'English Compilation',(640,128),1160,45,'#3C9B73')
             for i,p in enumerate(thumbs):
                 box=ImageOps.fit(Image.open(p).convert('RGB'),(380,214))
@@ -105,8 +111,8 @@ def process(h,key,kind,folder):
     completed=h['episodes'] if kind=='daily' else h['compilations']
     if any(x['key']==key for x in completed):print('Already published today/this week; no duplicate.');return
     intent=h['intents'].get(key)
-    if kind=='weekly' and not intent and not choose_weekly(h):
-        print('Waiting for five unused episodes in one language; no mixed-language compilation.');return
+    if kind=='weekly' and not intent and not choose_story_weekly(h):
+        print('Waiting for five unused story-format episodes in one language; no mixed-language compilation.');return
     yt,playlist=publish.youtube()
     # Always reconcile YouTube before sending a new video, even if history missed a prior write.
     marker=f'KuttySprout reference: {key}'
@@ -142,7 +148,9 @@ def process(h,key,kind,folder):
         checkpoint(h);raise
     item={'key':key,'date':manifest['date'],'video_id':vid,'duration':manifest['duration'],'title':manifest['title']}
     if manifest.get('language') in ('en','ta'):item['language']=manifest['language']
-    if kind=='daily':item['topic_id']=manifest['topic_id'];item['kind']=manifest['kind']
+    if kind=='daily':
+        item['topic_id']=manifest['topic_id'];item['kind']=manifest['kind']
+        if manifest.get('format'):item['format']=manifest['format']
     else:item['episode_keys']=manifest['episode_keys']
     completed.append(item);h['intents'].pop(key,None);checkpoint(h)
     print('Verified Public:',vid)

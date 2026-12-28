@@ -175,7 +175,7 @@ def scene_frame(topic,s,t,bg,tiles,thumb=False):
             d.ellipse((xx-11,yy-11,xx+11,yy+11),outline='#E6855F',width=4)
         # Crayon pointer follows active step. Materials scene depicts two crayons and paper.
         if count==0:
-            if lang in ('en','ta'):centered(d,'காகிதம் + மெழுகு வண்ணங்கள்' if lang=='ta' else 'Paper + crayons',(640,385),480,30)
+            if lang in ('en','ta'):centered(d,('பேப்பர் + கிரேயான்ஸ்' if topic.get('story') else 'காகிதம் + மெழுகு வண்ணங்கள்') if lang=='ta' else 'Paper + crayons',(640,385),480,30)
             else:centered(d,'Paper + crayons',(640,365),475,32);centered(d,'காகிதம் + மெழுகு வண்ணங்கள்',(640,412),480,24)
         for j,col in enumerate(['#F06D69','#5CABE5','#64BF83']):
             xx=210+j*44; yy=450+8*math.sin(t*2+j);rect(d,(xx,yy-75,xx+24,yy+70),col,7)
@@ -224,7 +224,10 @@ def scene_frame(topic,s,t,bg,tiles,thumb=False):
                     c=topic['shapes'][i];shape(d,c[2],x,345+bounce*(1 if i==0 else -1),200*pulse,200*pulse,['#86C8EC','#F5B86E'][i]);en,ta=c[:2]
                 else:
                     c=topic['animals'][i];creature(d,c[2],x,345+bounce*(1 if i==0 else -1),210*pulse,t);en,ta=c[:2]
-                if lang in ('en','ta'):centered(d,ta if lang=='ta' else en,(x,510),400,40)
+                if topic.get('story') and lang in ('en','ta'):
+                    from kids.story import spoken_label
+                    centered(d,spoken_label(en,ta,lang),(x,510),400,40)
+                elif lang in ('en','ta'):centered(d,ta if lang=='ta' else en,(x,510),400,40)
                 else:centered(d,en,(x,489),400,36);centered(d,ta,(x,537),400,30,GREEN)
         else:
             if lang=='ta':raise ValueError('English phonics cannot appear in Tamil-only episode')
@@ -239,6 +242,9 @@ def scene_frame(topic,s,t,bg,tiles,thumb=False):
         dx=(scaled.width-panel.width)//2;dy=(scaled.height-panel.height)//2
         im.paste(scaled.crop((dx,dy,dx+panel.width,dy+panel.height)),(90,200))
         d=ImageDraw.Draw(im)
+    if topic.get('story') and lang in ('en','ta'):
+        from kids.story import story_scene
+        im=story_scene(im,topic,s,t,thumb);d=ImageDraw.Draw(im)
     # Caption region is within 5% safe margin; keep active-language line only.
     if not thumb:
         active=next((i for i,c in enumerate(s['cues']) if c['start']<=t<c['end']+.035),None)
@@ -247,7 +253,7 @@ def scene_frame(topic,s,t,bg,tiles,thumb=False):
             active=prior[-1] if prior else None
         if active is not None: im.paste(tiles[active],(60,594),tiles[active])
         else: centered(ImageDraw.Draw(im),'குட்டி ஸ்பிரவுட் கிட்ஸ்' if lang=='ta' else 'KuttySprout Kids',(640,647),900,36,GREEN)
-    else: centered(d,('தமிழில் கற்றல்' if lang=='ta' else 'Learn in English') if lang in ('en','ta') else 'Tamil + English  •  தமிழ் + ஆங்கிலம்',(640,647),1130,39,GREEN)
+    else: centered(d,('ஸ்ப்ரூட்டியோட குட்டி கதை' if lang=='ta' else 'A Sprouty Adventure') if topic.get('story') else ('தமிழில் கற்றல்' if lang=='ta' else 'Learn in English') if lang in ('en','ta') else 'Tamil + English  •  தமிழ் + ஆங்கிலம்',(640,647),1130,39,GREEN)
     return im
 def thumbnail(topic,s,bg,path):
     im=scene_frame(topic,s,1,bg,[],True)

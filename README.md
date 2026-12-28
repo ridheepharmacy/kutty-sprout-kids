@@ -1,3 +1,7 @@
+# Story-format publishing update (28 Dec 2026)
+
+Future episodes follow original little green seed-sprout character Sprouty (ஸ்ப்ரூட்டி) through a cold-open mystery, attempts, guessing moment, discovery, and happy resolution. Tamil days use contemporary informal spoken Tamil with familiar Tanglish loanwords written phonetically in Tamil script, preserving legible captions and the existing Tamil Piper voice. English days remain English. The original subject animations are presented with an animated expressive mascot in a picture-book stage. Scripts must pass both deterministic language, story and caption fit validation and automated editorial review; existing media QA remains unchanged. The alternating calendar and public publishing schedule are unchanged. Existing public uploads are not modified; new weekly compilations wait for five story-format episodes in the same language.
+
 # Publishing update: alternate single-language episodes
 
 From 28 December 2026 IST, Tamil-only and English-only daily episodes alternate by calendar date. Each episode has two utterances in the selected language per scene, matching narration, captions, visual labels, thumbnail and YouTube language metadata. The existing bilingual video and original archive are preserved. Weekly compilation selects five unused episodes in the same recorded language, skipping legacy bilingual sources and waiting until five are available. Both schedules and all quality gates remain in place. The daily and weekly workflow display names are historical.

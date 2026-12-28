@@ -51,10 +51,10 @@ def trim(a):
     pad=int(.07*RATE)
     return a[max(0,active[0]-pad):min(len(a),active[-1]+pad+1)]
 
-async def speech(text,lang,out,attempt):
+async def speech(text,lang,out,attempt,length_scale=None):
     from piper_tts import SynthesisConfig
     if lang not in VOICES or not text.strip(): raise ValueError('Invalid narration input')
-    config=SynthesisConfig(length_scale=(1.14,1.04,1.23)[attempt%3],sentence_silence=.12)
+    config=SynthesisConfig(length_scale=length_scale if length_scale is not None else (1.14,1.04,1.23)[attempt%3],sentence_silence=.12)
     with wave.open(str(out),'wb') as handle:
         voice(lang).synthesize_wav(text,handle,syn_config=config)
     a=trim(read_audio(out)); d=len(a)/RATE
@@ -84,8 +84,22 @@ async def build_audio(data,topic,folder,attempt):
             a=read_audio(p)
             voices.append((lang,line,a))
         total=sum(len(a)/RATE for _,_,a in voices)
+        if topic.get('story') and (total<7.8 or total>17.5):
+            # Adapt the native voice's speaking rate, rather than stretching silence
+            # or weakening the duration, loudness, silence or caption gates.
+            baseline=(1.14,1.04,1.23)[attempt%3]
+            target_native=10.4 if total<7.8 else 14.8
+            rate=max(.80,min(1.55,baseline*target_native/total))
+            rebuilt=[]
+            for j,(lang,line,_) in enumerate(voices):
+                p=folder/f'{i:02d}_{lang}_{j}.wav'
+                await speech(line,lang,p,attempt,length_scale=rate)
+                rebuilt.append((lang,line,read_audio(p)))
+            voices=rebuilt
+            total=sum(len(a)/RATE for _,_,a in voices)
         target=min(15.4,max(8.9,total)); tempo=total/target
-        if not .68<=tempo<=1.40: raise ValueError('Narration pacing outside safe bounds')
+        if not .68<=tempo<=1.40:
+            raise ValueError(f'Narration pacing outside safe bounds, scene {i+1}, spoken duration {total:.2f}s')
         if abs(tempo-1)>.001: voices=[(lang,line,retime(a,tempo)) for lang,line,a in voices]
         total=sum(len(a)/RATE for _,_,a in voices)
         ds=math.ceil(max(12.2,total+2.0)*24)/24

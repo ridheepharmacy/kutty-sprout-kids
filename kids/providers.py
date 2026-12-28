@@ -8,11 +8,12 @@ def request(url,body,key,header='Authorization',timeout=100):
     try:
         with urllib.request.urlopen(req,timeout=timeout) as response: return response.read(),response.headers.get('Content-Type','')
     except urllib.error.HTTPError as e: raise RuntimeError('Provider HTTP '+str(e.code)) from None
-def gemini(prompt, image=None):
+def gemini(prompt, image=None, schema=None):
     model=os.getenv('GEMINI_MODEL','gemini-3.1-flash-lite')
     parts=[{'text':prompt}]
     if image is not None: parts.append({'inlineData':{'mimeType':'image/jpeg','data':base64.b64encode(image).decode()}})
     body={'contents':[{'role':'user','parts':parts}],'generationConfig':{'responseMimeType':'application/json','temperature':0.65,'maxOutputTokens':7000}}
+    if schema is not None:body['generationConfig']['responseSchema']=schema
     raw,_=request(f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent',body,os.environ['GEMINI_API_KEY'],'x-goog-api-key')
     data=json.loads(raw)
     texts=[p['text'] for p in data['candidates'][0]['content']['parts'] if 'text' in p and not p.get('thought')]
@@ -63,6 +64,9 @@ def validate_single_script(data,topic):
     return data
 
 def single_script(topic,provider):
+    if topic.get('story'):
+        from kids.story import generate_story
+        return generate_story(topic,provider)
     lang=topic['language']; name='Tamil' if lang=='ta' else 'English'
     spec={'topic':topic,'scenes':plan(topic),'language':name}
     rule="Use natural spoken Tamil in Tamil script only, apart from numbers and punctuation. Each utterance 8-12 words." if lang=='ta' else "Use clear English only. Each utterance 12-16 words."
