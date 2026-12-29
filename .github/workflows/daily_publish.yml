@@ -4,6 +4,12 @@ on:
     - cron: '17 3 * * *'
     - cron: '17 10 * * *'  # recovery; skips if today's public video is already confirmed
   workflow_dispatch:
+    inputs:
+      episode_date:
+        description: 'Episode date (YYYY-MM-DD, today or tomorrow IST); blank uses today'
+        required: false
+        type: string
+        default: ''
 permissions:
   contents: write
 concurrency:
@@ -44,4 +50,11 @@ jobs:
           sudo apt-get install -y ffmpeg fonts-noto-core fonts-dejavu-core libraqm0 espeak-ng
           python -m pip install --disable-pip-version-check -r requirements.txt
       - name: Publish one selected-language portrait explainer
-        run: python -m kids.main daily
+        env:
+          EPISODE_DATE: ${{ inputs.episode_date }}
+        run: |
+          if [ -n "$EPISODE_DATE" ]; then
+            python -u -m kids.main daily --episode-date "$EPISODE_DATE"
+          else
+            python -u -m kids.main daily
+          fi
