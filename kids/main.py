@@ -9,7 +9,11 @@ from kids.story import story_title
 
 def choose_story_weekly(h):
     return choose_weekly({**h,'episodes':[e for e in h['episodes'] if e.get('format')=='sprouty_story_v1']})
+
+def choose_explainer_weekly(h):
+    return choose_weekly({**h,'episodes':[e for e in h['episodes'] if e.get('format')=='curiosity_explainer_v2']})
 from kids.providers import script,illustration
+from kids.explainer import build_daily
 from kids.audio import build_audio
 from kids.visuals import render,centered,rect
 from kids.qa import prepublish
@@ -29,16 +33,17 @@ def metadata(topic,key,kind='daily',chapters=None,language=None):
         if topic.get('story'):
             desc=(f'ஸ்ப்ரூட்டியோட சின்ன அட்வென்ச்சர்: {topic["ta"]}. கதை, டாங்லிஷ் கலந்த இயல்பான தமிழ் பேச்சு, அசைவுப் படங்கள், ஜாலியான கேள்விகள். மூன்று முதல் ஆறு வயசு குட்டீஸுக்கு.' if ta else f'Join Sprouty on a little story adventure about {topic["en"]}. A playful mystery, animated discovery and a happy ending for ages three to six.')
     else:
-        title='ஸ்ப்ரூட்டியோட ஐந்து குட்டி கதைகள்' if ta else '5 Sprouty Story Adventures | Weekly Compilation'
-        desc=('ஸ்ப்ரூட்டியோட ஐந்து குட்டி கதைகள். இயல்பான தமிழ் பேச்சு, கொஞ்சம் டாங்லிஷ் கலந்து ஜாலியா கத்துக்கலாம்.\n\n' if ta else 'Five original Sprouty stories in English. Playful adventures and discoveries for preschool children.\n\n')+(chapters or '')
+        title='ஐந்து குட்டி அறிவியல் கதைகள்' if ta else '5 Amazing Science Discoveries | Weekly Compilation'
+        desc=('ஐந்து குட்டி அறிவியல் கதைகள். இயல்பான தமிழ் பேச்சு, கொஞ்சம் டாங்லிஷ் கலந்து ஜாலியா கத்துக்கலாம்.\n\n' if ta else 'Five original animated science explainers in English for curious children.\n\n')+(chapters or '')
         tags=(['குழந்தைகளுக்கான தமிழ்','தமிழ் கற்றல்','வாராந்திரத் தொகுப்பு','குட்டி ஸ்பிரவுட் கிட்ஸ்'] if ta else ['English preschool compilation','kids learning','weekly preschool review','KuttySprout Kids'])
     marker=f'KuttySprout reference: {key}'
     credits=("Tamil voice: tinisoft Piper Rasa Female medium, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); trained on AI4Bharat Rasa (Praveen Srinivasa Varadhan, Ashwin Sankar, Giri Raju and Mitesh M. Khapra, INTERSPEECH 2024; https://huggingface.co/datasets/ai4bharat/Rasa). Voice model: https://huggingface.co/tinisoft/piper-ta_IN-rasa_female-medium. Synthetic speech; audio timing and levels adapted." if ta else "English voice: Piper LJSpeech medium (Rhasspy, MIT model repository; public-domain LJSpeech corpus). Synthetic speech; audio timing and levels adapted.")
+    if kind=='weekly' and not ta:credits='English voice: Kokoro-82M v1.0, af_heart (Apache-2.0; https://huggingface.co/hexgrad/Kokoro-82M); kokoro-onnx (MIT). Synthetic speech; timing and levels adapted.'
     desc+=('\n\nஅசல் அசைவுப் படங்கள், செயற்கை நுண்ணறிவு உதவியுடன் உருவாக்கப்பட்ட உரை மற்றும் குரல். பின்னணி இசை இல்லை.' if ta else '\n\nOriginal procedural animation, AI-assisted script and narration, selected decorative illustration. No background music.')
     desc+='\n\n'+marker+'\nNarration credits: '+credits
     return {'title':title,'description':desc,'tags':tags,'marker':marker,'language':language}
 
-def build_daily(h,key,folder):
+def build_legacy_daily(h,key,folder):
     kind=('rhyme','learning','craft')[len(h['episodes'])%3]
     language=language_for_day(key)
     topic={**select(h,kind,language), "language":language, "story":True}
@@ -70,7 +75,7 @@ def build_daily(h,key,folder):
 def stamp(seconds):
     s=int(seconds);return f'{s//60:02d}:{s%60:02d}'
 def build_weekly(h,key,folder):
-    choice=choose_story_weekly(h)
+    choice=choose_explainer_weekly(h)
     if not choice:raise ValueError('Need five previously uncompiled episodes in a single language')
     language,selected=choice
     last=None
@@ -85,22 +90,22 @@ def build_weekly(h,key,folder):
                 if m['key']!=x['key']:raise ValueError('Wrong archived episode')
                 # Revalidate archive hash and prepublish measurement.
                 q=load(sub/'qa.json')
-                if m.get('format')!='sprouty_story_v1' or m.get('language')!=language or q['caption_samples']!={l:20 if l==language else 0 for l in ('en','ta')}:raise ValueError('Source single-language caption gate missing')
+                if m.get('format')!='curiosity_explainer_v2' or m.get('language')!=language or q['caption_samples']!={l:12 if l==language else 0 for l in ('en','ta')}:raise ValueError('Source single-language caption gate missing')
                 chapter.append(f'{stamp(offset)} {m["topic_"+language]}')
                 p=sub/'episode.mp4';paths.append(p);thumbs.append(sub/'thumbnail.jpg');offset+=duration(p)
             listing=folder/'concat.txt';listing.write_text(''.join(f"file '{p.resolve()}'\n" for p in paths))
             out=folder/'episode.mp4'
             run(['ffmpeg','-hide_banner','-loglevel','error','-y','-f','concat','-safe','0','-i',listing,'-c:v','copy','-af','loudnorm=I=-16:TP=-1.5:LRA=9','-c:a','aac','-b:a','128k','-ar','48000','-ac','2','-movflags','+faststart',out])
             im=Image.new('RGB',(1280,720),'#FFF4D7');d=ImageDraw.Draw(im)
-            centered(d,'ஐந்து குட்டி கதைகள்' if language=='ta' else '5 Sprouty Story Adventures',(640,66),1160,52)
+            centered(d,'ஐந்து அறிவியல் கதைகள்' if language=='ta' else '5 Amazing Science Discoveries',(640,66),1160,52)
             centered(d,'தமிழ் தொகுப்பு' if language=='ta' else 'English Compilation',(640,128),1160,45,'#3C9B73')
             for i,p in enumerate(thumbs):
-                box=ImageOps.fit(Image.open(p).convert('RGB'),(380,214))
-                x=[55,450,845,253,648][i];y=175 if i<3 else 400
+                box=ImageOps.fit(Image.open(p).convert('RGB'),(206,366))
+                x=54+i*242;y=175
                 im.paste(box,(x,y))
             centered(d,'குட்டி ஸ்பிரவுட் கிட்ஸ் - வாரப் பயிற்சி' if language=='ta' else 'KuttySprout Kids - Weekly Review',(640,668),1140,35)
             im.save(folder/'thumbnail.jpg','JPEG',quality=89)
-            qa=prepublish(out,folder/'thumbnail.jpg','weekly')
+            qa=prepublish(out,folder/'thumbnail.jpg','weekly',portrait=True)
             manifest={**metadata(None,key,'weekly','\n'.join(chapter),language=language),'key':key,'date':today(),'kind':'weekly','episode_keys':[x['key'] for x in selected],'duration':qa['duration']}
             atomic(folder/'qa.json',qa);atomic(folder/'manifest.json',manifest)
             return manifest
@@ -111,8 +116,8 @@ def process(h,key,kind,folder):
     completed=h['episodes'] if kind=='daily' else h['compilations']
     if any(x['key']==key for x in completed):print('Already published today/this week; no duplicate.');return
     intent=h['intents'].get(key)
-    if kind=='weekly' and not intent and not choose_story_weekly(h):
-        print('Waiting for five unused story-format episodes in one language; no mixed-language compilation.');return
+    if kind=='weekly' and not intent and not choose_explainer_weekly(h):
+        print('Waiting for five unused portrait explainer episodes in one language; no mixed-language compilation.');return
     yt,playlist=publish.youtube()
     # Always reconcile YouTube before sending a new video, even if history missed a prior write.
     marker=f'KuttySprout reference: {key}'
