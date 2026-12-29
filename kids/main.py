@@ -139,6 +139,9 @@ def process(h,key,kind,folder):
     else:
         if existing:raise ValueError('Existing video without upload journal; refusing duplicate')
         manifest=build_daily(h,key,folder) if kind=='daily' else build_weekly(h,key,folder)
+        if kind=='daily':
+            manifest['date']=key.removeprefix('day-')
+            atomic(folder/'manifest.json',manifest)
         publish.archive(key,folder)
         # Validate GitHub archive bytes before writing durable intent.
         verify=folder.parent/(folder.name+'_verify');publish.download(key,verify)
@@ -171,7 +174,8 @@ def prune(h):
             except Exception:print('Archive cleanup deferred.')
 def main():
     load_dotenv(ROOT/'.env')
-    p=argparse.ArgumentParser();p.add_argument('mode',choices=['daily','weekly','preflight']);args=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('mode',choices=['daily','weekly','preflight']);p.add_argument('--episode-date',type=datetime.date.fromisoformat,help='Publish the selected daily date (today or tomorrow, IST)');args=p.parse_args()
+    if args.episode_date and args.mode!='daily':p.error('--episode-date is only for daily publication')
     require('GEMINI_API_KEY','GROQ_API_KEY','CLOUDFLARE_ACCOUNT_ID','CLOUDFLARE_API_TOKEN','GH_TOKEN','GITHUB_REPOSITORY')
     if os.getenv('PUBLISH_MODE','public') not in ('public','staged'):raise ValueError('Invalid publication mode')
     if args.mode=='preflight':
@@ -200,7 +204,10 @@ def main():
         return
     if os.getenv('GITHUB_ACTIONS')!='true':raise ValueError('Publishing must run on GitHub Actions with durable journal; use preflight locally')
     h=load(HISTORY)
-    date=datetime.date.fromisoformat(today()); iso=date.isocalendar()
+    current_date=datetime.date.fromisoformat(today())
+    date=args.episode_date or current_date
+    if date not in (current_date,current_date+datetime.timedelta(days=1)):p.error('Daily episode date must be today or tomorrow (IST)')
+    iso=date.isocalendar()
     key=f'day-{date}' if args.mode=='daily' else f'week-{iso.year}-{iso.week:02}'
     folder=ROOT/'work'/key;folder.parent.mkdir(exist_ok=True)
     h['runs'].append({'key':key,'status':'started','at':datetime.datetime.now(datetime.timezone.utc).isoformat()});h['runs']=h['runs'][-100:];checkpoint(h)
