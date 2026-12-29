@@ -140,7 +140,7 @@ def process(h,key,kind,folder):
         if existing:raise ValueError('Existing video without upload journal; refusing duplicate')
         manifest=build_daily(h,key,folder) if kind=='daily' else build_weekly(h,key,folder)
         if kind=='daily':
-            manifest['date']=key.removeprefix('day-')
+            manifest['date']=key.removeprefix('day-').removesuffix('-extra')
             atomic(folder/'manifest.json',manifest)
         publish.archive(key,folder)
         # Validate GitHub archive bytes before writing durable intent.
@@ -209,6 +209,12 @@ def main():
     if date not in (current_date,current_date+datetime.timedelta(days=1)):p.error('Daily episode date must be today or tomorrow (IST)')
     iso=date.isocalendar()
     key=f'day-{date}' if args.mode=='daily' else f'week-{iso.year}-{iso.week:02}'
+    # One additional episode requested for 30 December because its original
+    # Tamil gears episode was published early on 29 December. Preserve the
+    # original video ID, marker, archive and journal; both daily retries use
+    # this same extra key and become no-ops after verified publication.
+    if args.mode=='daily' and date==datetime.date(2026,12,30) and any(e.get('key')==key and e.get('video_id')=='u1orLDNp8sE' for e in h['episodes']):
+        key+='-extra'
     folder=ROOT/'work'/key;folder.parent.mkdir(exist_ok=True)
     h['runs'].append({'key':key,'status':'started','at':datetime.datetime.now(datetime.timezone.utc).isoformat()});h['runs']=h['runs'][-100:];checkpoint(h)
     try:
