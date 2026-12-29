@@ -97,7 +97,14 @@
       "at": "2026-12-29T12:18:51.021251+00:00"
     }
   ],
-  "intents": {},
+  "intents": {
+    "day-2026-12-30": {
+      "topic_id": "explainer-gears-ta",
+      "language": "ta",
+      "created": "2026-12-29",
+      "state": "requested"
+    }
+  },
   "attempts": {
     "day-2026-12-27": 1,
     "day-2026-12-28": 1,
