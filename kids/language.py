@@ -4,7 +4,7 @@ LANGUAGES=('ta','en')
 # First new daily episode: Tamil on 28 Dec 2026 IST, then alternate calendar days.
 START=datetime.date(2026,12,28)
 def language_for_day(key):
-    date=datetime.date.fromisoformat(key.removeprefix('day-'))
+    date=datetime.date.fromisoformat(key.removeprefix('day-').removesuffix('-extra'))
     return LANGUAGES[(date-START).days%2]
 def check_language_text(text,language):
     if not isinstance(text,str) or not text.strip() or language not in LANGUAGES:
@@ -24,4 +24,3 @@ def choose_weekly(history):
     grouped={lang:sorted((e for e in history['episodes'] if e.get('language')==lang and e['key'] not in used and not e.get('archive_pruned')),key=lambda e:(e['date'],e['key'])) for lang in LANGUAGES}
     ready=[(lang,group[:5]) for lang,group in grouped.items() if len(group)>=5]
     return min(ready,key=lambda x:(x[1][0]['date'],x[0])) if ready else None
-
