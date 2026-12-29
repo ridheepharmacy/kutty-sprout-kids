@@ -19,6 +19,17 @@
       "language": "ta",
       "topic_id": "color:Green:Pink:rect",
       "kind": "learning"
+    },
+    {
+      "key": "day-2026-12-29",
+      "date": "2026-12-29",
+      "video_id": "RGHAMjQZNT8",
+      "duration": 44.552667,
+      "title": "Why Does a Heavy Ship Float? | Kids Science #Shorts",
+      "language": "en",
+      "topic_id": "explainer-boat-en",
+      "kind": "learning",
+      "format": "curiosity_explainer_v2"
     }
   ],
   "compilations": [],
@@ -76,15 +87,7 @@
       "at": "2026-12-29T04:24:07.781595+00:00"
     }
   ],
-  "intents": {
-    "day-2026-12-29": {
-      "topic_id": "explainer-boat-en",
-      "language": "en",
-      "created": "2026-12-29",
-      "state": "requested",
-      "video_id": "RGHAMjQZNT8"
-    }
-  },
+  "intents": {},
   "attempts": {
     "day-2026-12-27": 1,
     "day-2026-12-28": 1,
