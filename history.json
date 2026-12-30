@@ -139,7 +139,14 @@
       "at": "2026-12-30T22:48:09.621903+00:00"
     }
   ],
-  "intents": {},
+  "intents": {
+    "day-2026-12-31": {
+      "topic_id": "explainer-bridge-en",
+      "language": "en",
+      "created": "2026-12-31",
+      "state": "requested"
+    }
+  },
   "attempts": {
     "day-2026-12-27": 1,
     "day-2026-12-28": 1,
