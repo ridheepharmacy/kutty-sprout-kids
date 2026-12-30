@@ -118,7 +118,14 @@
       "at": "2026-12-30T03:36:53.239744+00:00"
     }
   ],
-  "intents": {},
+  "intents": {
+    "day-2026-12-30-extra": {
+      "topic_id": "explainer-shadow-ta",
+      "language": "ta",
+      "created": "2026-12-30",
+      "state": "requested"
+    }
+  },
   "attempts": {
     "day-2026-12-27": 1,
     "day-2026-12-28": 1,
