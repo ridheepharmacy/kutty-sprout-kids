@@ -41,6 +41,17 @@
       "topic_id": "explainer-gears-ta",
       "kind": "learning",
       "format": "curiosity_explainer_v2"
+    },
+    {
+      "key": "day-2026-12-30-extra",
+      "date": "2026-12-30",
+      "video_id": "7tqZc-1DuRc",
+      "duration": 38.061,
+      "title": "நம்ம நிழல் ஏன் நீளமா ஆகுது? | குட்டி அறிவியல் #Shorts",
+      "language": "ta",
+      "topic_id": "explainer-shadow-ta",
+      "kind": "learning",
+      "format": "curiosity_explainer_v2"
     }
   ],
   "compilations": [],
@@ -118,15 +129,7 @@
       "at": "2026-12-30T03:36:53.239744+00:00"
     }
   ],
-  "intents": {
-    "day-2026-12-30-extra": {
-      "topic_id": "explainer-shadow-ta",
-      "language": "ta",
-      "created": "2026-12-30",
-      "state": "requested",
-      "video_id": "7tqZc-1DuRc"
-    }
-  },
+  "intents": {},
   "attempts": {
     "day-2026-12-27": 1,
     "day-2026-12-28": 1,
