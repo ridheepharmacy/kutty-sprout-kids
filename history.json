@@ -63,6 +63,17 @@
       "topic_id": "explainer-bridge-en",
       "kind": "learning",
       "format": "curiosity_explainer_v2"
+    },
+    {
+      "key": "day-2027-01-01",
+      "date": "2027-01-01",
+      "video_id": "JI66IJDBsps",
+      "duration": 36.071667,
+      "title": "தண்ணீர் எப்படி மழை ஆகுது? | குட்டி அறிவியல் #Shorts",
+      "language": "ta",
+      "topic_id": "explainer-rain-ta",
+      "kind": "learning",
+      "format": "curiosity_explainer_v2"
     }
   ],
   "compilations": [],
@@ -165,15 +176,7 @@
       "at": "2027-01-01T11:06:45.056225+00:00"
     }
   ],
-  "intents": {
-    "day-2027-01-01": {
-      "topic_id": "explainer-rain-ta",
-      "language": "ta",
-      "created": "2027-01-01",
-      "state": "requested",
-      "video_id": "JI66IJDBsps"
-    }
-  },
+  "intents": {},
   "attempts": {
     "day-2026-12-27": 1,
     "day-2026-12-28": 1,
