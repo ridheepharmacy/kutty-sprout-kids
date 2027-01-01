@@ -165,7 +165,14 @@
       "at": "2027-01-01T11:06:45.056225+00:00"
     }
   ],
-  "intents": {},
+  "intents": {
+    "day-2027-01-01": {
+      "topic_id": "explainer-rain-ta",
+      "language": "ta",
+      "created": "2027-01-01",
+      "state": "requested"
+    }
+  },
   "attempts": {
     "day-2026-12-27": 1,
     "day-2026-12-28": 1,
