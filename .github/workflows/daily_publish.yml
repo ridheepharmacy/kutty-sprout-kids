@@ -1,6 +1,8 @@
 name: Daily curiosity explainer
 on:
   schedule:
+    - cron: '47 19 * * *' # 01:17 IST early publishing window
+    - cron: '47 22 * * *' # 04:17 IST recovery window
     - cron: '17 3 * * *'
     - cron: '17 10 * * *'  # recovery; skips if today's public video is already confirmed
   workflow_dispatch:
