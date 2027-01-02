@@ -186,7 +186,14 @@
       "at": "2027-01-02T00:56:57.702430+00:00"
     }
   ],
-  "intents": {},
+  "intents": {
+    "day-2027-01-02": {
+      "topic_id": "explainer-plant-en",
+      "language": "en",
+      "created": "2027-01-02",
+      "state": "requested"
+    }
+  },
   "attempts": {
     "day-2026-12-27": 1,
     "day-2026-12-28": 1,
